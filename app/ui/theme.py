@@ -8,20 +8,14 @@ statusser kun skal have en tone – ikke en farve pr. tema.
 Nyt tema: tilføj en palette i TEMAER med de samme nøgler. Widgets må ikke
 hardcode farver; brug FARVER, tonerne eller objectName + stylesheet.
 
-FARVER, STATUS_STIL, OPGAVE_STIL, SPOR_STIL og ALARM_STIL ændres på stedet ved
-temaskift, så diagrammer og tabeller følger med uden genstart.
+FARVER og STATUS_STIL ændres på stedet ved temaskift, så tabellerne følger med
+uden genstart.
 """
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
-from app.domain import arbejdsspor as sp
-from app.domain import indmelding as im
 from app.domain import mdm_enhed as md
-from app.domain.offboarding import Medarbejder
-from app.domain.onboarding import OnboardingForloeb as OB
-from app.domain.opgave import Opgave
 from app.infrastructure.stier import ASSETS_MAPPE
-from app.services import action_center
 
 TEMAER = {
     "lilla": {
@@ -77,54 +71,16 @@ STANDARD_TEMA = "lys"
 
 # Status -> tone. Nye statusser tilføjes her.
 _STATUS_TONE = {
-    Medarbejder.STATUS_AFVENTER: "roed",
-    Medarbejder.STATUS_DELVIST: "gul",
-    Medarbejder.STATUS_AFVIKLET: "groen",
-    OB.STATUS_KANDIDAT: "blaa",
-    OB.STATUS_KONTRAKT: "gul",
-    OB.STATUS_OPLAERING: "gul",
-    OB.STATUS_JOBS: "blaa",
-    OB.STATUS_AKTIV: "groen",
-    OB.STATUS_ANNULLERET: "graa",
-    # Ønsker & Udvikling
-    im.INDSENDT: "intet",
-    im.TIL_VURDERING: "blaa",
-    im.ACCEPTERET: "blaa",
-    im.AFVIST: "graa",
-    im.PLANLAGT: "gul",
-    im.UNDER_UDVIKLING: "gul",
-    im.TIL_TEST: "gul",
-    im.UDGIVET: "groen",
     # Telefoner (MDM)
     md.AFVENTER: "gul",
     md.KLARGJORT: "groen",
     md.UDGAAET: "graa",
-}
-_PRIORITET_TONE = {im.LAV: "graa", im.NORMAL: "intet", im.HOEJ: "gul", im.KRITISK: "roed"}
-_OPGAVE_TONE = {
-    Opgave.IKKE_STARTET: "intet", Opgave.I_GANG: "blaa", Opgave.AFVENTER: "gul",
-    Opgave.UDFOERT: "groen", Opgave.UNDTAGET: "graa",
-}
-# Arbejdsspor og klarhed: farven understøtter teksten (status står altid som tekst).
-_SPOR_TONE = {
-    sp.KLAR: "blaa", sp.I_GANG: "blaa", sp.AFVENTER: "gul", sp.BLOKERET: "graa",
-    sp.FORSINKET: "roed", sp.FAERDIG: "groen", sp.IKKE_RELEVANT: "intet",
-    sp.KLAR_TIL_OPSTART: "groen", sp.PAA_PLAN: "blaa", sp.RISIKO: "gul",
-    sp.OPSTART_BLOKERET: "roed", sp.AFSLUTTET: "graa",
-}
-_ALARM_TONE = {
-    action_center.KRITISK: "roed", action_center.ADVARSEL: "gul",
-    action_center.PLANLAGT: "blaa",
 }
 
 # Aktive værdier (ændres på stedet ved temaskift).
 FARVER: dict = {}
 TONER: dict = {}
 STATUS_STIL: dict = {}
-OPGAVE_STIL: dict = {}
-SPOR_STIL: dict = {}
-ALARM_STIL: dict = {}
-PRIORITET_STIL: dict = {}
 INTET_STIL: dict = {}
 aktivt_tema = STANDARD_TEMA
 
@@ -139,11 +95,8 @@ def _saet_palette(navn: str) -> None:
     FARVER["chevron_op"] = (ASSETS_MAPPE / tema["chevron_op"]).as_posix()
     TONER.clear()
     TONER.update(tema["toner"])
-    for maal, kilde in ((STATUS_STIL, _STATUS_TONE), (OPGAVE_STIL, _OPGAVE_TONE),
-                        (ALARM_STIL, _ALARM_TONE), (PRIORITET_STIL, _PRIORITET_TONE),
-                        (SPOR_STIL, _SPOR_TONE)):
-        maal.clear()
-        maal.update({noegle: TONER[tone] for noegle, tone in kilde.items()})
+    STATUS_STIL.clear()
+    STATUS_STIL.update({noegle: TONER[tone] for noegle, tone in _STATUS_TONE.items()})
     INTET_STIL.clear()
     INTET_STIL.update(TONER["intet"])
 
@@ -153,31 +106,6 @@ _saet_palette(STANDARD_TEMA)
 
 def status_stil(status: str) -> dict:
     return STATUS_STIL.get(status, INTET_STIL)
-
-
-def spor_stil(status: str) -> dict:
-    """Farve til arbejdssporenes og klarhedens statusser (app/domain/arbejdsspor.py)."""
-    return SPOR_STIL.get(status, INTET_STIL)
-
-
-def prioritet_stil(prioritet: str) -> dict:
-    return PRIORITET_STIL.get(prioritet, INTET_STIL)
-
-
-def prik_stil(tone: str) -> dict:
-    """Farve til statusprikkerne (app/domain/statusprik.py) – tonen er et tonenavn."""
-    return TONER.get(tone, INTET_STIL)
-
-
-def opgaver_stil(afsluttede, total, forsinket):
-    """Farve til opgave-pillen i tabellen: rød = forsinket, grøn = alt klaret."""
-    if total == 0:
-        return INTET_STIL
-    if forsinket:
-        return TONER["roed"]
-    if afsluttede == total:
-        return TONER["groen"]
-    return TONER["gul"]
 
 
 _QSS = """

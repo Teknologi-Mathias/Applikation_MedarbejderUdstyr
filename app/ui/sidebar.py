@@ -168,17 +168,6 @@ class Sidebar(QFrame):
             self.opdatering_knap.setText(f"⬆  Version {version} er klar")
             self.opdatering_knap.setToolTip("Klik for at se, hvad der er nyt, og opdatere")
 
-    def saet_lagring(self, offline: bool, ventende: int, kilde: str = "central datamappe"):
-        if offline:
-            self.lagring_label.setObjectName("lagringOffline")
-            self.lagring_label.setText(f"● OFFLINE · {ventende} ikke synkroniseret")
-            self.lagring_label.setToolTip("Ændringer gemmes lokalt. Gå online under Indstillinger.")
-        else:
-            self.lagring_label.setObjectName("lagringOnline")
-            self.lagring_label.setText(f"● ONLINE · {kilde.split(' (')[0]}")
-            self.lagring_label.setToolTip(f"Data gemmes direkte i {kilde}.")
-        self._polish()
-
     def saet_forbindelse(self, tilstand: str, sidst_opdateret: str = "") -> None:
         """Online / Forbinder / Forbindelse mistet + seneste vellykkede opdatering.
 
@@ -187,7 +176,7 @@ class Sidebar(QFrame):
         sidst = f" · {sidst_opdateret}" if sidst_opdateret else ""
         tekst, navn, tip = {
             ONLINE: (f"● Online{sidst}", "lagringOnline",
-                     "Forbundet til den fælles database. Data opdateres hvert minut."),
+                     "Forbundet til den fælles database. Forbindelsen tjekkes hvert minut."),
             FORBINDER: ("● Forbinder…", "lagringForbinder", "Opretter forbindelse til databasen."),
             MISTET: (f"● Forbindelse mistet{sidst}", "lagringOffline",
                      "Ingen forbindelse til databasen – ændringer kan ikke gemmes. "

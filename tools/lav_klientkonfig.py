@@ -14,7 +14,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.infrastructure.database.config import (  # noqa: E402
-    BACKEND_SUPABASE,
     KonfigurationsFejl,
     hent_konfiguration,
 )
@@ -28,8 +27,6 @@ def lav(kilde: Path, maal: Path) -> str:
     if not konfig.er_konfigureret:
         raise KonfigurationsFejl(
             f"{kilde} mangler INBASE_SUPABASE_URL og/eller INBASE_SUPABASE_ANON_KEY.")
-    if konfig.backend != BACKEND_SUPABASE:
-        raise KonfigurationsFejl(f"{kilde} vælger INBASE_BACKEND={konfig.backend} – kræver supabase.")
     if not konfig.url.startswith("https://"):
         raise KonfigurationsFejl(f"INBASE_SUPABASE_URL i {kilde} skal starte med https://.")
     maal.parent.mkdir(parents=True, exist_ok=True)

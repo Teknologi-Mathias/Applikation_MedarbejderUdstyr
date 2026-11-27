@@ -11,7 +11,7 @@ En telefon, der fjernes fra listen, slettes ikke, men arkiveres (Telefoner → A
 så nulstillingskoden mm. bevares og telefonen kan gendannes.
 
 Find telefon (migrering 024): IN-BASE sætter find_anmodet, og telefonen svarer med én
-position ved sit næste tjek (skærmen tændes, nettet kommer tilbage, eller én gang i timen).
+position ved sit næste tjek (skærmen tændes, nettet kommer tilbage, eller hvert 15. minut).
 Lås skærmlåsen op (migrering 025) går samme vej: telefonen sætter en midlertidig PIN, nemlig
 skærmlåskoden (aendringskode(..., SKAERMLAAS)).
 
@@ -63,7 +63,7 @@ class MdmEnhed:
     mail: bool = False              # firma-mail (IMAP) i Gmail-appen
     arkiveret: str = ""             # tidspunkt, telefonen blev fjernet fra listen ("" = aktiv)
     find_anmodet: str = ""          # Find telefon: tidspunkt for anmodningen ("" = ingen)
-    senest_set: str = ""            # telefonens seneste tjek (højst én gang i timen)
+    senest_set: str = ""            # telefonens seneste tjek (skrives højst hvert 10. minut)
     # Seneste svar på Find telefon: {lat, lng, noejagtighed, batteri, tid, modtaget} eller {fejl, …}
     position: dict = field(default_factory=dict)
     laas_op_anmodet: str = ""       # Lås skærmlåsen op: tidspunkt for anmodningen ("" = ingen)

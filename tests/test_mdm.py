@@ -1,4 +1,4 @@
-"""Telefoner (MDM): QR-kode, lokal klargøringsserver og MdmService (JSON-lagring)."""
+"""Telefoner (MDM): QR-kode, lokal klargøringsserver og MdmService (falsk repository)."""
 import csv
 import io
 import json
@@ -14,7 +14,7 @@ from app.domain import mdm_enhed as md
 from app.infrastructure.mdm.lokal_server import KlargoeringsServer
 from app.infrastructure.mdm.qr import KOMPONENT, apk_kontrolsum, byg_qr_payload
 from app.repositories.fejl import ValideringsFejl
-from app.repositories.json.opsaetning_repository import JsonLokalFil
+from app.repositories.json.json_fil import JsonLokalFil
 from app.services.mdm_service import MdmService
 from tests.hjaelp import TjenesteTest
 
@@ -153,7 +153,7 @@ class MdmServiceTest(TjenesteTest):
             self.assertEqual(self.s.app_paa_pc(), {"version_kode": 8, "version": "8.0"})
         with mock.patch("app.services.mdm_service.APP_VERSION", fil.with_name("findes-ikke.json")):
             self.assertEqual(self.s.app_paa_pc(), {})
-        self.assertEqual(self.s.app_udgivet(), {}, "JSON-lagring: intet udgivet")
+        self.assertEqual(self.s.app_udgivet(), {}, "intet udgivet endnu")
 
     @unittest.skipUnless(Path("assets/mdm/inbase-klargoering.apk").is_file(), "APK ikke bygget")
     def test_klargoering_husker_indstillinger_og_registrerer_rapport(self):

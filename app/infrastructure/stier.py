@@ -2,16 +2,13 @@
 
 - KONFIG_FIL (%APPDATA%\\IN-BASE\\.env): forbindelsen til Supabase (URL og
   offentlig nøgle). Læses af app/infrastructure/database/config.py.
-- LOKAL_MAPPE: data, der hører til denne pc – log-filer, notifikationslog og
-  (kun JSON-tilstand) offline-kopi og præferencer. Den færdige .exe bruger
+- LOKAL_MAPPE: data, der hører til denne pc – log-filer, hentede opdateringer
+  og huskede klargøringsindstillinger. Den færdige .exe bruger
   %LOCALAPPDATA%\\IN-BASE (aldrig mappen inde i/ved siden af programmet, som
   kan være skrivebeskyttet); fra kildekoden bruges Lokal/ i projektet.
   Kan flyttes med INBASE_LOKAL.
-- CENTRAL_DATA_MAPPE ("Data"): kun JSON-tilstanden (INBASE_BACKEND=json).
-  I Supabase-tilstand er databasen den eneste fælles datakilde.
 
-Filnavnene er konstanter; den konkrete mappe vælges af Datakilde
-(app/repositories/json/datakilde.py), så offline-tilstand kan skifte mappe.
+Databasen (Supabase) er den eneste fælles datakilde.
 """
 import os
 import sys
@@ -34,36 +31,13 @@ _LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" /
 KONFIG_MAPPE = _APPDATA / "IN-BASE"
 KONFIG_FIL = KONFIG_MAPPE / ".env"
 
-CENTRAL_DATA_MAPPE = Path(os.environ.get("INBASE_DATA") or PROGRAM_MAPPE / "Data")
 LOKAL_MAPPE = Path(
     os.environ.get("INBASE_LOKAL")
     or (_LOCALAPPDATA / "IN-BASE" if ER_FROSSET else PROGRAM_MAPPE / "Lokal")
 )
 
-# Filnavne i en datamappe (central eller offline-kopi).
-OFFBOARDING_AKTIVE = "medarbejdere.json"
-OFFBOARDING_ARKIV = "arkiv.json"
-ONBOARDING_AKTIVE = "onboarding.json"
-ONBOARDING_ARKIV = "onboarding_arkiv.json"
-SKABELONER = "skabeloner.json"
-INDSTILLINGER = "indstillinger.json"
-BRUGERE = "brugere.json"
-OENSKER = "oensker.json"            # Ønsker & Udvikling
-MDM_ENHEDER = "mdm_enheder.json"    # Telefoner (MDM)
-KALENDER = "kalender.json"          # Kalender
-DATAFILER = (
-    OFFBOARDING_AKTIVE, OFFBOARDING_ARKIV, ONBOARDING_AKTIVE, ONBOARDING_ARKIV,
-    SKABELONER, INDSTILLINGER, BRUGERE, OENSKER, MDM_ENHEDER, KALENDER,
-)
-
 # Filer i den lokale mappe.
-OFFLINE_MAPPE = LOKAL_MAPPE / "Offline"
 LOG_MAPPE = LOKAL_MAPPE / "Logs"
-PRAEFERENCE_FIL = LOKAL_MAPPE / "praeferencer.json"
-LAGRING_FIL = LOKAL_MAPPE / "lagring.json"
-NOTIFIKATIONSLOG_FIL = LOKAL_MAPPE / "notifikationslog.json"
-KALENDER_ALARMER_FIL = LOKAL_MAPPE / "kalender_alarmer.json"   # viste kalenderpåmindelser
-KALENDER_VISNING_FIL = LOKAL_MAPPE / "kalender_visning.json"   # fravalgte kalendere
 MDM_LOKAL_FIL = LOKAL_MAPPE / "mdm_klargoering.json"   # huskede klargøringsindstillinger
 OPDATERING_MAPPE = LOKAL_MAPPE / "Opdateringer"         # hentede installere + installerlog
 

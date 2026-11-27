@@ -35,9 +35,10 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * Telefonen kan ikke kaldes udefra (mobilnettets fælles IP-adresse, ingen Google-push), så den
  * spørger selv IN-BASE's Supabase, om der er bedt om dens position eller en oplåsning:
- *   - når den låses op, eller nogen tegner et forkert mønster (AdminReceiver), højst hvert 10. min
- *   - når den sættes i laderen eller en pc (JOB_LADER), højst én gang i timen, mens den lader
- *   - én gang i timen (periodisk job, kun med net – Android samler det med andre opvågninger)
+ *   - når den låses op, eller nogen tegner et forkert mønster (AdminReceiver), højst hvert 5. min
+ *   - når den sættes i laderen eller en pc (JOB_LADER), højst hvert 15. min, mens den lader
+ *   - hvert 15. minut (periodisk job, kun med net – det korteste, Android tillader; Android
+ *     samler det med andre opvågninger og udskyder det om natten/i dvale)
  *   - ved opstart og app-opdatering (Politik.anvend)
  * Er der bedt om positionen, slås placering kortvarigt til, og én position sendes. Er der bedt
  * om oplåsning, sætter LaasOp skærmlåskoden som PIN. Er en nyere styrings-app udgivet, henter og
@@ -55,8 +56,8 @@ final class Sporing {
     static final String SENEST_SET = "sporing_senest_set";   // vises i admin-menuen
     private static final String SENEST = "sporing_senest";   // ms – pause mellem tjek ved oplåsning
     private static final String NAVN = "navn";
-    private static final long INTERVAL_MIN = 60;
-    private static final long PAUSE_MS = TimeUnit.MINUTES.toMillis(10);
+    private static final long INTERVAL_MIN = 15;   // JobInfo.getMinPeriodMillis()
+    private static final long PAUSE_MS = TimeUnit.MINUTES.toMillis(5);
     private static final long GPS_TIMEOUT_S = 45;
     private static final long NET_TIMEOUT_S = 20;
 
@@ -82,24 +83,31 @@ final class Sporing {
         planlaeg(ctx);
     }
 
-    /** Timetjekket og ladetjekket – lægges kun ind, hvis de ikke allerede findes. */
+    /**
+     * Det faste tjek og ladetjekket – lægges ind, hvis de ikke findes, eller hvis de er planlagt
+     * med et andet interval (fx timetjekket fra version 8.3 og ældre). Et ventende job beholder
+     * ellers sit gamle interval efter en opdatering af appen.
+     */
     static void planlaeg(Context ctx) {
         JobScheduler js = ctx.getSystemService(JobScheduler.class);
         if (js == null) return;
-        if (js.getPendingJob(JOB_TIME) == null) {
+        long interval = TimeUnit.MINUTES.toMillis(INTERVAL_MIN);
+        JobInfo fast = js.getPendingJob(JOB_TIME);
+        if (fast == null || fast.getIntervalMillis() != interval) {
             js.schedule(new JobInfo.Builder(JOB_TIME, new ComponentName(ctx, SporingJob.class))
-                    .setPeriodic(TimeUnit.MINUTES.toMillis(INTERVAL_MIN))
+                    .setPeriodic(interval)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
                     .build());
         }
-        if (js.getPendingJob(JOB_LADER) == null) lader(ctx, false);
+        JobInfo ladetjek = js.getPendingJob(JOB_LADER);
+        if (ladetjek == null || ladetjek.getMinLatencyMillis() > interval) lader(ctx, false);
     }
 
     /**
      * Tjek, når telefonen sættes i laderen/pc'en. Engangsjob, der lægges ind igen efter hver
-     * kørsel (SporingJob, efter jobFinished) med en times ventetid – så det kører med det samme
-     * ved næste tilslutning, men kun hver time, mens telefonen lader.
+     * kørsel (SporingJob, efter jobFinished) med INTERVAL_MIN ventetid – så det kører med det
+     * samme ved næste tilslutning, men kun hvert 15. minut, mens telefonen lader.
      */
     static void lader(Context ctx, boolean efterKoersel) {
         JobScheduler js = ctx.getSystemService(JobScheduler.class);

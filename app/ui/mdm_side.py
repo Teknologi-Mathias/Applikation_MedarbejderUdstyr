@@ -21,7 +21,7 @@ from app.ui.mdm_dialoger import (
     TelefonDialog,
     vis_tid,
 )
-from app.ui.sag_liste_side import Filtervalg, Kolonne, SagListeSide
+from app.ui.liste_side import Filtervalg, Kolonne, ListeSide
 from app.ui.theme import status_stil
 
 
@@ -35,7 +35,7 @@ def _handlingsknap(menu: QMenu) -> QToolButton:
     return knap
 
 
-class _MdmListeSide(SagListeSide):
+class _MdmListeSide(ListeSide):
     """Fælles for Telefoner og Arkiv: kolonner, låsning, koder og CSV-eksport."""
 
     def __init__(self, service, titel, undertitel, ekstra_kolonner=(), parent=None):
@@ -120,7 +120,7 @@ class _MdmListeSide(SagListeSide):
 
     def _paa_valgt(self, funktion):
         enhed_id = self.valgt_id()
-        enhed = next((e for e in self._sager if e.id == enhed_id), None)
+        enhed = next((e for e in self._poster if e.id == enhed_id), None)
         if enhed is None:
             QMessageBox.information(self, "Ingen valgt", "Vælg en telefon i listen først.")
             return
@@ -330,7 +330,7 @@ class MdmSide(_MdmListeSide):
     def opdater_telefoner(self) -> None:
         apk = udfoer(self, self.service.opdaterings_apk)
         if apk is not FEJL:
-            OpdateringDialog(self, self.service, apk, self._sager).exec()
+            OpdateringDialog(self, self.service, apk, self._poster).exec()
             self.opdater()
 
     def udgaaet(self, enhed) -> None:

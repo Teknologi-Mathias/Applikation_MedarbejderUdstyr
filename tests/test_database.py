@@ -1,4 +1,4 @@
-"""Central Supabase-konfiguration, valg af backend og forbindelse (uden netværk)."""
+"""Central Supabase-konfiguration og forbindelse (uden netværk)."""
 import base64
 import json
 import shutil
@@ -9,8 +9,6 @@ from pathlib import Path
 from app.bootstrap import byg_fra_konfiguration
 from app.infrastructure.database import connection
 from app.infrastructure.database.config import (
-    BACKEND_JSON,
-    BACKEND_SUPABASE,
     KonfigurationsFejl,
     hent_konfiguration,
 )
@@ -52,10 +50,9 @@ class KonfigurationTest(unittest.TestCase):
     def test_manglende_konfiguration_giver_tydelig_fejl(self):
         konfig = hent_konfiguration({}, filer=[])
         self.assertFalse(konfig.er_konfigureret)
-        self.assertEqual(konfig.backend, BACKEND_SUPABASE)
         with self.assertRaises(DatabaseIkkeTilgaengelig):
             opret_klient(konfig)
-        # Ingen stiltiende skift til JSON: programmet kræver konfigurationen.
+        # Der findes ingen lokal datakilde: programmet kræver konfigurationen.
         with self.assertRaises(KonfigurationsFejl) as fejl:
             byg_fra_konfiguration(konfig)
         self.assertIn(".env", str(fejl.exception))
@@ -88,25 +85,23 @@ class KonfigurationTest(unittest.TestCase):
         klient = opret_klient(konfig)
         self.assertIs(opret_klient(konfig), klient)
 
-    def test_json_kraever_eksplicit_valg(self):
-        self.assertEqual(hent_konfiguration({"INBASE_BACKEND": "json"}, filer=[]).backend,
-                         BACKEND_JSON)
+    def test_json_tilstanden_er_fjernet(self):
+        with self.assertRaisesRegex(KonfigurationsFejl, "fjernet"):
+            hent_konfiguration({"INBASE_BACKEND": "json"}, filer=[])
 
 
-class BackendValgTest(unittest.TestCase):
+class TjenesterTest(unittest.TestCase):
     def tearDown(self):
         connection.nulstil_klient()
 
-    def test_supabase_vaelges_naar_konfigureret(self):
+    def test_tjenester_bygges_oven_paa_supabase(self):
         konfig = hent_konfiguration({"INBASE_SUPABASE_URL": URL,
                                      "INBASE_SUPABASE_ANON_KEY": OFFENTLIG}, filer=[])
         t = byg_fra_konfiguration(konfig)
-        self.assertEqual(t.backend, BACKEND_SUPABASE)
-        self.assertIsNone(t.datakilde)
-        self.assertIsNone(t.backup)
-        self.assertFalse(t.lagring.understoetter_offline)
-        self.assertEqual(type(t.offboarding.repo).__name__, "SupabaseSagRepository")
+        self.assertEqual(t.kilde, "Supabase (eksempel.supabase.co)")
+        self.assertEqual(type(t.mdm.repo).__name__, "SupabaseMdmRepository")
         self.assertEqual(type(t.auth).__name__, "SupabaseAuthService")
+        self.assertIsNotNone(t.opdatering)
 
 
 if __name__ == "__main__":

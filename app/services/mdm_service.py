@@ -30,7 +30,7 @@ from typing import Callable, Optional
 
 from app.domain import adgang
 from app.domain import mdm_enhed as md
-from app.domain.historik import nu
+from app.domain.tid import nu
 from app.domain.mdm_enhed import MdmEnhed
 from app.infrastructure import stier
 from app.infrastructure.mdm.qr import apk_kontrolsum, byg_qr_payload
@@ -213,7 +213,7 @@ class MdmService:
 
     def find_telefon(self, enhed: MdmEnhed) -> MdmEnhed:
         """Beder telefonen om sin position. Den svarer ved sit næste tjek (skærmen tændes,
-        nettet kommer tilbage eller én gang i timen) – anmodningen står, til den svarer."""
+        nettet kommer tilbage eller hvert 15. minut) – anmodningen står, til den svarer."""
         self._kraev_admin()
         if not enhed.nulstillingskode:
             raise ValideringsFejl(f"{enhed.navn} er ikke klargjort og kan ikke findes.")
@@ -231,7 +231,7 @@ class MdmService:
     def laas_op(self, enhed: MdmEnhed) -> MdmEnhed:
         """Beder telefonen om at sætte skærmlåskoden som midlertidig PIN (glemt mønster). Den
         svarer, når nogen tegner et forkert mønster, når den sættes i laderen/pc'en eller
-        senest inden for en time."""
+        senest inden for ca. 15 minutter."""
         self._kraev_admin()
         if not enhed.nulstillingskode:
             raise ValideringsFejl(f"{enhed.navn} har ingen nulstillingskode og kan ikke låses op "

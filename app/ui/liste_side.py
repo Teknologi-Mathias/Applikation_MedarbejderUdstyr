@@ -1,10 +1,8 @@
-"""Generisk side med søgning, filtre, knapper og en tabel over sager.
+"""Generisk side med søgning, filtre, knapper og en tabel over poster (fx telefoner).
 
-Bruges til "Aktive forløb" og "Arkiv" i både onboarding og offboarding samt
-til Ønsker & Udvikling. Modulet bestemmer kolonnerne (Kolonne), filtrene
-(Filtervalg) og evt. ekstra søgetekst (soegning); siden står for visning,
-søgning, sortering og for at bevare markeringen. Rækkerne bærer postens id
-(aldrig lønnr.).
+Modulet bestemmer kolonnerne (Kolonne), filtrene (Filtervalg) og evt. ekstra
+søgetekst (soegning); siden står for visning, søgning, sortering og for at
+bevare markeringen. Rækkerne bærer postens id.
 """
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -29,10 +27,10 @@ from app.ui.widgets import ID_ROLE, SORT_ROLE, STIL_ROLE, PilleDelegate, SortIte
 class Kolonne:
     titel: str
     bredde: int                                   # 0 = strækkes
-    tekst: Callable                               # sag -> str
-    sortering: Optional[Callable] = None          # sag -> sorteringsnøgle
-    stil: Optional[Callable] = None               # sag -> {"bg","tekst"} (vises som pille)
-    tooltip: Optional[Callable] = None            # sag -> str
+    tekst: Callable                               # post -> str
+    sortering: Optional[Callable] = None          # post -> sorteringsnøgle
+    stil: Optional[Callable] = None               # post -> {"bg","tekst"} (vises som pille)
+    tooltip: Optional[Callable] = None            # post -> str
     klik: str = ""                                # handling ved klik (celle_klik-signalet)
 
 
@@ -40,10 +38,10 @@ class Kolonne:
 class Filtervalg:
     navn: str                                     # fx "Status"
     vaerdier: Callable                            # () -> [str]
-    vaerdi: Callable                              # sag -> str
+    vaerdi: Callable                              # post -> str
 
 
-class SagListeSide(QWidget):
+class ListeSide(QWidget):
     # (sag_id, Kolonne.klik, QPoint): klik på en celle i en kolonne med en klik-handling.
     # Punktet er cellens nederste venstre hjørne (globalt), så drop down-menuen
     # åbner lige under cellen.
@@ -51,12 +49,12 @@ class SagListeSide(QWidget):
 
     def __init__(self, titel, undertitel, kolonner, knapper=(), handlinger=(),
                  filtre=(), sorter_efter=2, parent=None, soegning: Optional[Callable] = None):
-        """soegning: sag -> ekstra tekst, der søges i (ud over cellerne)."""
+        """soegning: post -> ekstra tekst, der søges i (ud over cellerne)."""
         super().__init__(parent)
         self.kolonner = list(kolonner)
         self.filtre = list(filtre)
         self.soegning = soegning
-        self._sager = []
+        self._poster = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
@@ -170,9 +168,9 @@ class SagListeSide(QWidget):
             felt.setCurrentIndex(max(index, 0))
             felt.blockSignals(False)
 
-    def vis(self, sager):
+    def vis(self, poster):
         """Fylder tabellen; bevarer markering og scrollposition."""
-        self._sager = list(sager)
+        self._poster = list(poster)
         self._opdater_filtervalg()
         tabel = self.tabel
         valgt = self.valgt_id()
@@ -181,10 +179,10 @@ class SagListeSide(QWidget):
         tabel.setUpdatesEnabled(False)
         tabel.setSortingEnabled(False)
         try:
-            tabel.setRowCount(len(self._sager))
-            for row, sag in enumerate(self._sager):
+            tabel.setRowCount(len(self._poster))
+            for row, post in enumerate(self._poster):
                 for index, kolonne in enumerate(self.kolonner):
-                    tabel.setItem(row, index, self._celle(sag, kolonne))
+                    tabel.setItem(row, index, self._celle(post, kolonne))
         finally:
             tabel.setSortingEnabled(True)
             tabel.setUpdatesEnabled(True)
@@ -200,19 +198,19 @@ class SagListeSide(QWidget):
 
     def ryd(self):
         """Tømmer tabellen uden at hente noget (fx ved log ud)."""
-        self._sager = []
+        self._poster = []
         self.tabel.setRowCount(0)
 
     @staticmethod
-    def _celle(sag, kolonne: Kolonne):
-        tekst = str(kolonne.tekst(sag) or "")
+    def _celle(post, kolonne: Kolonne):
+        tekst = str(kolonne.tekst(post) or "")
         # ▾: feltet ændres med en drop down-menu (kun hvor kolonnen har en klik-handling).
         item = SortItem(f"{tekst}  ▾" if kolonne.klik else tekst)
-        item.setData(SORT_ROLE, kolonne.sortering(sag) if kolonne.sortering else tekst.lower())
-        item.setData(ID_ROLE, sag.id)
+        item.setData(SORT_ROLE, kolonne.sortering(post) if kolonne.sortering else tekst.lower())
+        item.setData(ID_ROLE, post.id)
         if kolonne.stil:
-            item.setData(STIL_ROLE, kolonne.stil(sag))
-        tooltip = kolonne.tooltip(sag) if kolonne.tooltip else ""
+            item.setData(STIL_ROLE, kolonne.stil(post))
+        tooltip = kolonne.tooltip(post) if kolonne.tooltip else ""
         if kolonne.klik:
             tooltip = f"{tooltip}\n\nKlik for at ændre".strip()
         if tooltip:
@@ -225,17 +223,17 @@ class SagListeSide(QWidget):
             (filtervalg, felt.currentText() if felt.currentIndex() > 0 else None)
             for filtervalg, felt in zip(self.filtre, self.filter_felter)
         ]
-        sager = {sag.id: sag for sag in self._sager}
+        poster = {post.id: post for post in self._poster}
         for row in range(self.tabel.rowCount()):
-            sag = sager.get(self.tabel.item(row, 0).data(ID_ROLE))
-            skjul = any(vaerdi and filtervalg.vaerdi(sag) != vaerdi for filtervalg, vaerdi in valgte)
+            post = poster.get(self.tabel.item(row, 0).data(ID_ROLE))
+            skjul = any(vaerdi and filtervalg.vaerdi(post) != vaerdi for filtervalg, vaerdi in valgte)
             if not skjul and soegetekst:
                 tekster = " ".join(
                     f"{self.tabel.item(row, k).text()} {self.tabel.item(row, k).toolTip()}"
                     for k in range(self.tabel.columnCount())
                 ).lower()
-                if self.soegning and sag is not None:
-                    tekster += " " + str(self.soegning(sag) or "").lower()
+                if self.soegning and post is not None:
+                    tekster += " " + str(self.soegning(post) or "").lower()
                 skjul = soegetekst not in tekster
             self.tabel.setRowHidden(row, skjul)
 

@@ -53,6 +53,7 @@ klargøringen. Alternativt kan du angive et https-link. APK'en ændres ikke.
    5. `app/infrastructure/database/migrations/024_mdm_find_telefon.sql` (Find telefon, efter 023)
    6. `app/infrastructure/database/migrations/025_mdm_laas_op.sql` (Lås skærmlåsen op)
    7. `app/infrastructure/database/migrations/026_mdm_app_opdatering.sql` (automatisk opdatering)
+   8. `app/infrastructure/database/migrations/027_mdm_tjek_hvert_kvarter.sql` ("Senest set" hvert 10. minut)
 
    007 skal være kørt først, og det er den allerede.
 2. Styrings-appen ligger færdigbygget i `assets/mdm/inbase-klargoering.apk` og følger med
@@ -140,7 +141,7 @@ skærmlås (godkendt)** → tegn standardmønsteret. Advarslen nulstilles.
 1. Vælg telefonen i IN-BASE → **Handling → Lås skærmlåsen op…**, og bekræft. IN-BASE viser
    den midlertidige PIN-kode. Det er skærmlåskoden.
 2. Bed brugeren om at **tegne et forkert mønster** eller **sætte telefonen i laderen eller en
-   pc**. Så tjekker telefonen med det samme, ellers inden for en time. Telefonen skal have
+   pc**. Så tjekker telefonen med det samme, ellers inden for ca. 15 minutter (8.4+). Telefonen skal have
    mobildata eller et kendt Wi-Fi.
 3. Når IN-BASE viser "✔ låst op", låser brugeren op med PIN-koden.
 4. **IN-BASE indstillinger** → samme kode → **Skift skærmlås (godkendt)** → tegn
@@ -160,7 +161,7 @@ når telefonen genstarter.
    testtelefon (manuelt, herunder).
 2. IN-BASE → Telefoner → **Opdater telefoner…** → **Udgiv 8.x til alle telefoner**.
 3. Hver telefon ser den nye version ved sit næste tjek: når den låses op, sættes i laderen,
-   eller senest inden for en time. Den henter appen (ca. 2 MB, over Wi-Fi eller mobildata),
+   eller senest inden for ca. 15 minutter (en time for 8.3 og ældre). Den henter appen (ca. 2 MB, over Wi-Fi eller mobildata),
    tjekker kontrolsummen og installerer den selv. Der skal ingen kode eller pc i nærheden.
    Android installerer kun en app, der er signeret med jeres nøgle.
 4. Kolonnen **App** på Telefoner og vinduet **Opdater telefoner** viser, hvor mange der er
@@ -201,12 +202,20 @@ andre kunder, og Googles push-tjeneste bruges ikke. Telefonen spørger derfor se
 
 | Hvornår | Svartid |
 |---|---|
-| Telefonen låses op, eller nogen tegner et forkert mønster | få sekunder (højst ét tjek pr. 10 min) |
+| Telefonen låses op, eller nogen tegner et forkert mønster | få sekunder (højst ét tjek pr. 5 min) |
+| Telefonen sættes i laderen eller en pc | få sekunder (højst ét tjek pr. 15 min, mens den lader) |
 | Telefonen kommer på nettet igen eller genstartes | få sekunder |
-| Ellers én gang i timen | op til ca. 1 time, længere i dyb dvale |
+| Ellers hvert 15. minut (8.4+; hver time for 8.3 og ældre) | op til ca. 15 min, længere i dyb dvale |
 
-Hvert tjek er en lille forespørgsel på ca. 5 KB, i alt ca. 4 MB pr. telefon pr. måned.
-Supabase får kun en skrivning, når telefonen svarer, og "Senest set" højst én gang i timen.
+15 minutter er det korteste, Android tillader for et fast baggrundsjob. Hurtigere kræver en
+vækning udefra (push), som IN-BASE bevidst ikke bruger.
+
+Trafik (8.4, værste fald ca. 150 tjek pr. telefon pr. døgn): hvert tjek er ca. 1 KB fra
+Supabase og ca. 7 KB mobildata på telefonen (inkl. ny krypteret forbindelse). Det giver ca.
+32 MB mobildata pr. telefon pr. måned og ca. 90 MB udgående Supabase-trafik pr. måned for 20
+telefoner – under 2 % af Free-planens 5 GB. Om natten samler Android jobbene, så det reelle tal
+er lavere. Supabase får kun en skrivning, når telefonen svarer, og "Senest set" højst hvert
+10. minut (migrering 027).
 Kolonnen **Senest set** viser, at en telefon tjekker ind. Telefonens administrator-menu viser
 det også.
 
@@ -270,14 +279,14 @@ Den virker kun på telefoner uden egen kode.
   Indstillinger, viser administrator-menuen advarslen; *Skift skærmlås (godkendt)* nulstiller den.
 - [ ] En PDF åbnes fra Gmail og fra FL-TMS. Notér PDF-læserens pakkenavn.
 - [ ] **Find telefon** på en telefon med kun data og uden Wi-Fi: positionen kommer få sekunder
-  efter, at telefonen låses op, og inden for ca. 1 time, når den ligger låst og urørt. Kolonnen
+  efter, at telefonen låses op, og inden for ca. 15 minutter (8.4+), når den ligger låst og urørt. Kolonnen
   **Senest set** opdateres. Gælder det også for en telefon, der er opdateret fra version 6
   (ikke klargjort på ny), efter en genstart?
 - [ ] **Lås skærmlåsen op**: IN-BASE viser telefonen som klar efter én oplåsning. Skift mønsteret
   uden kode, lås telefonen, og vælg *Lås skærmlåsen op…*. PIN-koden virker få sekunder efter et
   forkert mønster. Gentag ved at sætte telefonen i en pc, og efter en genstart uden oplåsning.
 - [ ] **Automatisk opdatering**: byg en version med højere `versionCode`, og vælg *Udgiv til alle
-  telefoner*. En testtelefon med 8.0 installerer den selv inden for en time, også på kun
+  telefoner*. En testtelefon med 8.4 installerer den selv inden for ca. 15 minutter, også på kun
   mobildata, og kolonnen **App** viser den nye version.
 
   Skjules en app, der skal bruges, så skriv pakkenavnet under **Ekstra apps** og klargør igen.
@@ -304,5 +313,5 @@ Den virker kun på telefoner uden egen kode.
   telefoner skal fabriksnulstilles og klargøres igen.
 - Kamera og galleri (8.3+): kamera- og galleri-apps skjules aldrig (findes ud fra, hvad
   telefonen kan – også nye Motorola-modeller som G05/E14), og apps, der beder om kamera- eller
-  billedrettigheder (FL-TMS), får dem automatisk (klargøring, opstart, app-opdatering og hver
-  time). Ældre telefoner rettes ved at opdatere styrings-appen – ingen nulstilling.
+  billedrettigheder (FL-TMS), får dem automatisk (klargøring, opstart, app-opdatering og ved
+  hvert fast tjek – hvert 15. minut fra 8.4). Ældre telefoner rettes ved at opdatere styrings-appen – ingen nulstilling.

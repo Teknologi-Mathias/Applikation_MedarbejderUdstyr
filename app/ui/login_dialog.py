@@ -68,7 +68,7 @@ class NyKodeDialog(QDialog):
 class LoginDialog(QDialog):
     """Efter exec(): self.bruger er den bruger, der loggede på."""
 
-    def __init__(self, auth, parent=None, offline_tekst=""):
+    def __init__(self, auth, parent=None):
         super().__init__(parent)
         self.auth = auth
         self.bruger = None
@@ -108,13 +108,6 @@ class LoginDialog(QDialog):
         log_paa.setCursor(Qt.CursorShape.PointingHandCursor)
         log_paa.clicked.connect(self._log_paa)
 
-        beta = QLabel(
-            "BETA: Adgangskoder er ikke sikkert beskyttet. "
-            "Brug ikke private adgangskoder."
-        )
-        beta.setObjectName("beta")
-        beta.setWordWrap(True)
-
         indhold.addWidget(lav_logo(64))
         indhold.addSpacing(6)
         indhold.addWidget(titel)
@@ -128,13 +121,6 @@ class LoginDialog(QDialog):
         indhold.addWidget(self.fejl_label)
         indhold.addWidget(log_paa)
         indhold.addSpacing(6)
-        if offline_tekst:
-            offline = QLabel(offline_tekst)
-            offline.setObjectName("advarsel")
-            offline.setWordWrap(True)
-            indhold.addWidget(offline)
-        if auth.BETA:
-            indhold.addWidget(beta)
 
         version = QLabel(VERSION)
         version.setObjectName("sidebarFod")

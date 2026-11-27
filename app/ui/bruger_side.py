@@ -1,10 +1,10 @@
 """Siden Brugerkartotek: opret, (de)aktivér, skift rolle, moduladgang, nulstil kode
 og slet brugere (kun administratorer).
 
-Brugere logger på med brugernavn (fx HAFRA) – der bruges ingen e-mail. I
-Supabase-tilstand opretter "Opret bruger" en rigtig Supabase Auth-konto via
-Edge Function admin-create-user, og de øvrige handlinger går via
-admin-manage-user (serveren tjekker, at du er aktiv administrator). Den nye
+Brugere logger på med brugernavn (fx HAFRA) – der bruges ingen e-mail. "Opret
+bruger" opretter en rigtig Supabase Auth-konto via Edge Function admin-create-user,
+og de øvrige handlinger går via admin-manage-user (serveren tjekker, at du er aktiv
+administrator). Den nye
 bruger får en midlertidig kode og vælger sin egen ved første log på.
 """
 from PySide6.QtCore import Qt
@@ -28,26 +28,11 @@ from PySide6.QtWidgets import (
 
 from app import session
 from app.domain import adgang
-from app.domain.arbejdsspor import AFDELINGER
 from app.domain.opdatering import PILOT, STABIL
 from app.repositories.fejl import DataFejl, ValideringsFejl
 from app.services.auth_service import ROLLE_ADMIN, ROLLE_BRUGER, ROLLER
 from app.ui.fejl import FEJL, udfoer
 from app.ui.hjaelpere import lav_info, lav_knap, lav_kort, lav_sidehoved, med_info, vis_dato
-
-BETA_TEKST = (
-    "BETA – Adgangskoder er IKKE sikkert gemt. Brugerfilen ligger i datamappen "
-    "og kan læses af alle med adgang til den. Brug aldrig en privat adgangskode "
-    "eller en kode, I bruger andre steder."
-)
-
-
-def _beta_label():
-    label = QLabel(BETA_TEKST)
-    label.setObjectName("beta")
-    label.setWordWrap(True)
-    return label
-
 
 class KodeDialog(QDialog):
     """Opret bruger (ny=True) eller skift adgangskode for en eksisterende bruger."""
@@ -70,10 +55,6 @@ class KodeDialog(QDialog):
         self.kode_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.gentag_input = QLineEdit()
         self.gentag_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.forstaaet_input = QCheckBox(
-            "Jeg har læst BETA-advarslen"
-        )
-        self.forstaaet_input.setVisible(auth.BETA)
 
         form = QFormLayout()
         form.setHorizontalSpacing(16)
@@ -81,16 +62,15 @@ class KodeDialog(QDialog):
         if ny:
             form.addRow("Brugernavn", self.brugernavn_input)
             form.addRow("Navn", self.navn_input)
-            form.addRow(med_info("Rolle", "Administrator: alt, inkl. brugere, skabeloner, data, "
-                                 "telefoner og sletning. Bruger: arbejder med sager, rykkere og "
-                                 "arkiv. Ekstra moduler (fx Telefoner) gives bagefter under "
-                                 "Moduladgang."), self.rolle_input)
+            form.addRow(med_info("Rolle", "Administrator: alt, inkl. brugere, opdateringer og "
+                                 "telefoner. Bruger: kun de moduler, der gives bagefter under "
+                                 "Moduladgang (fx Telefoner)."), self.rolle_input)
         form.addRow("Midlertidig kode" if auth.MIDLERTIDIG_KODE else "Adgangskode", self.kode_input)
         form.addRow("Gentag kode", self.gentag_input)
 
         rolle_hjaelp = QLabel(
-            "Administrator: alt, inkl. brugere, skabeloner, data og sletning. "
-            "Bruger: arbejder med sager, rykkere og arkiv."
+            "Administrator: alt, inkl. brugere, opdateringer og telefoner. "
+            "Bruger: kun de moduler, der gives under Moduladgang."
         )
         rolle_hjaelp.setObjectName("hjaelpTekst")
         rolle_hjaelp.setWordWrap(True)
@@ -119,22 +99,16 @@ class KodeDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
-        if auth.BETA:
-            layout.addWidget(_beta_label())
         layout.addLayout(form)
         if ny:
             layout.addWidget(rolle_hjaelp)
         layout.addWidget(kode_hjaelp)
-        layout.addWidget(self.forstaaet_input)
         layout.addWidget(self.fejl_label)
         layout.addWidget(knapper)
 
     def accept(self):
         if self.kode_input.text() != self.gentag_input.text():
             self.fejl_label.setText("De to adgangskoder er ikke ens.")
-            return
-        if self.auth.BETA and not self.forstaaet_input.isChecked():
-            self.fejl_label.setText("Bekræft, at du har læst BETA-advarslen.")
             return
         try:
             if self.ny:
@@ -153,7 +127,7 @@ class KodeDialog(QDialog):
 
 
 class FluebenDialog(QDialog):
-    """Flueben for én bruger (moduler eller afdelinger). Efter exec(): self.valgte."""
+    """Flueben for én bruger (moduler). Efter exec(): self.valgte."""
 
     def __init__(self, parent, titel: str, intro: str, valg: dict, valgte):
         super().__init__(parent)
@@ -205,15 +179,12 @@ class BrugerSide(QWidget):
             "Brugere med adgang til IN-BASE og deres rolle. Kun administratorer ser denne side.",
         )
         layout.addLayout(hoved)
-        if auth.BETA:
-            layout.addWidget(_beta_label())
 
         knapper = QHBoxLayout()
         opret = lav_knap("+ Opret bruger", "primary")
         kode = lav_knap("Nulstil adgangskode")
         rolle = lav_knap("Skift rolle")
         moduler = lav_knap("Moduladgang…", tooltip="Hvilke moduler brugeren må se")
-        afdelinger = lav_knap("Afdelinger…", tooltip="Hvilke afdelinger brugeren er medlem af")
         pilot = lav_knap("Pilotkanal til/fra",
                          tooltip="Pilotbrugere får nye versioner af IN-BASE først")
         self.aktiv_knap = lav_knap("Deaktivér / aktivér",
@@ -224,17 +195,14 @@ class BrugerSide(QWidget):
         kode.clicked.connect(self.skift_kode)
         rolle.clicked.connect(self.skift_rolle)
         moduler.clicked.connect(self.skift_moduler)
-        afdelinger.clicked.connect(self.skift_afdelinger)
         pilot.clicked.connect(self.skift_kanal)
         self.aktiv_knap.clicked.connect(self.skift_aktiv)
         slet.clicked.connect(self.slet)
         knapper.addStretch()
-        for knap in (opret, kode, rolle, moduler, afdelinger, pilot, self.aktiv_knap, slet):
+        for knap in (opret, kode, rolle, moduler, pilot, self.aktiv_knap, slet):
             knapper.addWidget(knap)
         knapper.addWidget(lav_info(
-            "Moduladgang: hvilke moduler brugeren ser ud over sagerne (fx Telefoner). "
-            "Afdelinger: bruges af 'Min afdeling' i Teamoverblik – alle kan stadig behandle "
-            "alle sager. "
+            "Moduladgang: hvilke moduler brugeren må se (fx Telefoner). "
             "Pilotkanal: brugeren får nye versioner af IN-BASE før alle andre. "
             "Deaktivér: brugeren kan ikke logge på, men alt bevares og kan aktiveres igen. "
             "Slet: fjerner brugeren permanent – brug hellere Deaktivér."))
@@ -243,9 +211,9 @@ class BrugerSide(QWidget):
         kort = lav_kort(skygge=False)
         kort_layout = QVBoxLayout(kort)
         kort_layout.setContentsMargins(8, 8, 8, 8)
-        self.tabel = QTableWidget(0, 9)
+        self.tabel = QTableWidget(0, 8)
         self.tabel.setHorizontalHeaderLabels(["Brugernavn", "Navn", "Rolle", "Status", "Oprettet",
-                                              "Version", "Kanal", "Afdelinger", "Moduler"])
+                                              "Version", "Kanal", "Moduler"])
         self.tabel.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tabel.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.tabel.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -254,7 +222,7 @@ class BrugerSide(QWidget):
         self.tabel.verticalHeader().setVisible(False)
         self.tabel.verticalHeader().setDefaultSectionSize(42)
         self.tabel.horizontalHeader().setStretchLastSection(True)
-        for kolonne, bredde in enumerate((150, 200, 120, 110, 100, 90, 80, 200)):
+        for kolonne, bredde in enumerate((150, 200, 120, 110, 100, 90, 80)):
             self.tabel.setColumnWidth(kolonne, bredde)
         kort_layout.addWidget(self.tabel)
         layout.addWidget(kort, 1)
@@ -275,7 +243,6 @@ class BrugerSide(QWidget):
                 vis_dato(b.get("oprettet", "")[:10]),
                 b.get("klient_version") or "–",
                 "Pilot" if b.get("kanal") == PILOT else "Stabil",
-                ", ".join(adgang.afdelinger_for(b)) or "–",
                 _moduler_tekst(b),
             )
             for kolonne, tekst in enumerate(celler):
@@ -330,22 +297,9 @@ class BrugerSide(QWidget):
         dialog = FluebenDialog(
             self, f"Moduladgang – {brugernavn}",
             "Vælg de moduler, brugeren må se. Moduler uden adgang vises med 🔒 i "
-            "menuen. Dashboard og Indstillinger kan alle altid se.",
+            "menuen. Indstillinger kan alle altid se.",
             adgang.MODULER, adgang.moduler_for(bruger))
         if dialog.exec() and udfoer(self, self.auth.saet_moduler, brugernavn,
-                                    dialog.valgte) is not FEJL:
-            self.opdater()
-
-    def skift_afdelinger(self):
-        brugernavn = self._valgt()
-        if brugernavn is None:
-            return
-        dialog = FluebenDialog(
-            self, f"Afdelinger – {brugernavn}",
-            "Vælg de afdelinger, brugeren er medlem af. En bruger kan være i flere. "
-            "Alle brugere kan stadig behandle alle sager.",
-            {a: a for a in AFDELINGER}, adgang.afdelinger_for(self._brugere.get(brugernavn)))
-        if dialog.exec() and udfoer(self, self.auth.saet_afdelinger, brugernavn,
                                     dialog.valgte) is not FEJL:
             self.opdater()
 
@@ -383,7 +337,7 @@ class BrugerSide(QWidget):
         svar = QMessageBox.warning(
             self, "Slet bruger",
             f"Vil du slette brugeren '{brugernavn}'?\n\n"
-            "Brugerens navn bevares i tidslinjerne, men brugeren kan ikke længere logge på. "
+            "Brugeren kan ikke længere logge på. "
             "Overvej at deaktivere i stedet – så kan kontoen genaktiveres.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,

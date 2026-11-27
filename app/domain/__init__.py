@@ -1,1 +1,1 @@
-"""Domæne: sager, opgaver, tidslinje og skabelonregler – uden filadgang eller UI."""
+"""Domæne: telefoner, brugere, adgang og opdateringsregler – uden filadgang eller UI."""

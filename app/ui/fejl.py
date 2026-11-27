@@ -1,10 +1,10 @@
 """Ensartet fejlhåndtering, når brugerfladen kalder en service.
 
-    resultat = udfoer(self, self.t.offboarding.arkiver, sag)
+    resultat = udfoer(self, self.service.arkiver, enhed)
 
 - ValideringsFejl     -> informationsboks med regelbeskeden
 - KonfliktFejl        -> advarsel (data er ændret af en anden); kald opdater
-- OfflineFejl         -> advarsel om manglende forbindelse/offline-tilstand
+- OfflineFejl         -> advarsel om manglende forbindelse
 - SessionUdloebetFejl -> overlades til hovedvinduet, som logger brugeren ud
                          (saet_session_haandtering)
 - DataFejl/OSError    -> fejlboks + logning (intet slugges tavst)

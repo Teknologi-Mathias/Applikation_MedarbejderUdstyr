@@ -1,4 +1,4 @@
-"""IN-BASE – interne processer, samlet ét sted."""
+"""IN-STORE MDM – administration af telefoner"""
 import re
 
 # DEN ENESTE kilde til versionsnummeret (semantisk: MAJOR.MINOR.PATCH).
@@ -7,7 +7,7 @@ import re
 # (installer/IN-BASE.iss via scripts/build_windows.ps1) og buildrapporten.
 ### Skriv: ( .\scripts\build_windows.ps1  )
 
-__version__ = "1.0.6"
+__version__ = "2.0.0"
 
 VERSION = f"V{__version__}"   # visning i programmet, fx "V0.7.1"
 
@@ -16,12 +16,9 @@ VERSION = f"V{__version__}"   # visning i programmet, fx "V0.7.1"
 # lydløst i en ældre database. Se docs/RELEASE.md.
 KRAEVET_SKEMA = 26
 
-APP_NAVN = "IN-BASE"
-APP_SLOGAN = "Administrationsværktøj, prototype."
-APP_BESKRIVELSE = (
-    "Et fælles sted til onboarding og offboarding "
-    "Skaber sammenhæng mellem "
-)
+APP_NAVN = "IN-STORE MDM"
+APP_SLOGAN = "Telefoner (MDM) og administration."
+APP_BESKRIVELSE = "Klargøring, overblik og fjernhjælp til firmaets telefoner."
 
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 

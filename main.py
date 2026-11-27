@@ -1,8 +1,7 @@
 """Start IN-BASE: logning -> konfiguration -> services -> log på -> hovedvindue.
 
-Se docs/ARKITEKTUR.md for lagdeling og app/bootstrap.py for, hvilke
-implementeringer (Supabase som standard, JSON kun ved INBASE_BACKEND=json)
-der bruges. Konfigurationen læses fra %APPDATA%\\IN-BASE\\.env.
+Se docs/ARKITEKTUR.md for lagdeling og app/bootstrap.py for, hvordan
+services sættes sammen oven på Supabase. Konfigurationen læses fra %APPDATA%\\IN-BASE\\.env.
 """
 import logging
 import sys
@@ -38,23 +37,6 @@ def _saet_windows_app_id() -> None:
         log.warning("Kunne ikke sætte Windows AppUserModelID", exc_info=True)
 
 
-def _tilbyd_offline(tjenester, fejl) -> bool:
-    """Den centrale datamappe kan ikke bruges. Brugeren vælger selv offline-drift (kun JSON)."""
-    if not tjenester.lagring.understoetter_offline or not tjenester.lagring.offline_kopi_findes():
-        return False
-    info = tjenester.lagring.offline_info()
-    svar = QMessageBox.question(
-        None, "Ingen forbindelse",
-        f"{fejl}\n\nDer findes en lokal kopi fra {info.get('kopieret', 'ukendt tidspunkt')}. "
-        "Vil du arbejde offline på den? Ændringer gemmes lokalt og synkroniseres, "
-        "når du går online igen.",
-    )
-    if svar != QMessageBox.StandardButton.Yes:
-        return False
-    tjenester.lagring.gaa_offline()
-    return True
-
-
 def main():
     opsaet_logning()
     _saet_windows_app_id()
@@ -82,16 +64,11 @@ def main():
         return 1
     except DataFejl as fejl:
         log.error("Opstart fejlede: %s", fejl)
-        if not _tilbyd_offline(tjenester, fejl):
-            QMessageBox.critical(None, "Datafejl", str(fejl))
-            return 1
+        QMessageBox.critical(None, "Datafejl", str(fejl))
+        return 1
 
-    offline_tekst = (
-        "Du arbejder OFFLINE på en lokal kopi. Ændringer synkroniseres, når du går online."
-        if tjenester.lagring.offline else ""
-    )
     # Programmet åbner først efter et vellykket log på.
-    login = LoginDialog(tjenester.auth, offline_tekst=offline_tekst)
+    login = LoginDialog(tjenester.auth)
     if not login.exec():
         return 0
     session.log_ind(login.bruger)
@@ -119,15 +96,14 @@ def selvtest() -> int:
     opsaet_logning()
     try:
         for modul in ("supabase", "postgrest", "supabase_auth", "supabase_functions", "httpx",
-                      "certifi", "dotenv", "app.repositories.supabase.sag_repository",
-                      "app.repositories.supabase.konto_repository",
-                      "app.repositories.supabase.indmelding_repository", "app.ui.hovedvindue"):
+                      "certifi", "dotenv", "app.repositories.supabase.konto_repository",
+                      "app.repositories.supabase.mdm_repository", "app.ui.hovedvindue"):
             importlib.import_module(modul)
         opret_klient(DatabaseKonfiguration("https://selvtest.supabase.co", "sb_publishable_selvtest"))
         nulstil_klient()
         konfig = hent_konfiguration()
-        log.info("Selvtest OK (%s): backend=%s, konfigureret=%s, konfigfil=%s (findes=%s), "
-                 "lokal mappe=%s", VERSION, konfig.backend, konfig.er_konfigureret,
+        log.info("Selvtest OK (%s): konfigureret=%s, konfigfil=%s (findes=%s), "
+                 "lokal mappe=%s", VERSION, konfig.er_konfigureret,
                  stier.KONFIG_FIL, stier.KONFIG_FIL.exists(), stier.LOKAL_MAPPE)
         return 0
     except Exception:

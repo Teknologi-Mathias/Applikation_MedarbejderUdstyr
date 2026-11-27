@@ -16,7 +16,7 @@ public class SporingJob extends JobService {
             boolean igen = false;
             if (job == Sporing.JOB_TIME) {
                 // Uafhængigt af net og IN-BASE: FL-TMS, som FL-UPDATE installerer efter
-                // klargøringen, får kameraet inden for en time – uden genstart.
+                // klargøringen, får kameraet inden for 15 minutter – uden genstart.
                 try {
                     Politik.kamera(this);
                 } catch (Exception ex) {
@@ -27,7 +27,7 @@ public class SporingJob extends JobService {
                 Sporing.tjek(this, job != Sporing.JOB_TIME);
             } catch (Exception ex) {
                 Log.w("IN-BASE", "Tjek fra IN-BASE: " + ex.getMessage());
-                igen = job == Sporing.JOB_NU;   // det timevise tjek kommer alligevel
+                igen = job == Sporing.JOB_NU;   // det faste tjek kommer alligevel
             } finally {
                 jobFinished(params, igen);
                 // Først når jobbet er afsluttet – ellers stopper Android det kørende job.

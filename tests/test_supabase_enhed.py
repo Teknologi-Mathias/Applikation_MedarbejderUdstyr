@@ -1,16 +1,9 @@
 """Supabase-laget uden netværk: brugernavnslogin, Auth-service, fejloversættelse og mapping."""
 import unittest
-from datetime import date
 from unittest import mock
 
 import httpx
 
-from app import session
-from app.domain import historik
-from app.domain.offboarding import Medarbejder
-from app.domain.onboarding import OnboardingForloeb
-from app.domain.opgave import Opgave
-from app.domain.rykker import Rykker
 from app.repositories.fejl import (
     DataFejl,
     ForkertLoginFejl,
@@ -267,64 +260,6 @@ class FejloversaettelseTest(unittest.TestCase):
 
 
 class MappingTest(unittest.TestCase):
-    def setUp(self):
-        historik.saet_brugerkilde(session.brugernavn)
-        session.log_ind({"brugernavn": "tester", "rolle": ROLLE_BRUGER})
-
-    def tearDown(self):
-        session.log_ud()
-
-    def _rundtur(self, sag):
-        """Domæne -> rækker -> (som PostgREST returnerer dem) -> domæne."""
-        r = mapping.sag_til_raekker(sag)
-        raekke = {**r["case"], "version": 3, "updated_at": "2026-10-22T10:00:00+00:00",
-                  "people": r["person"],
-                  "employment_records": {**r["employment"],
-                                         "positions": {"code": r["employment"]["position_code"]},
-                                         "areas": {"name": r["employment"]["area_name"]}},
-                  "case_tasks": list(reversed(r["tasks"])),
-                  "case_reminders": r["reminders"], "audit_events": r["events"]}
-        return mapping.sag_fra_raekke(raekke, type(sag))
-
-    def test_offboarding_rundtur_bevarer_alt_og_hashkaeden(self):
-        sag = Medarbejder("123", "Mette Fiktiv", "2026-11-30", "kommentar",
-                          [Opgave("Modtag tøj", "HR", "2026-12-01", udstyr="Tøj"),
-                           Opgave("Luk konto", "IT", "")],
-                          email="m@x.dk", tracking_link="https://spor")
-        sag.opgaver[0].saet_status(Opgave.UDFOERT)
-        sag.rykkere.append(Rykker("Første", "Første påmindelse", "Emne", "2026-12-05"))
-        sag.historik.tilfoej("Sag oprettet", data={"type": "oprettet", "status": sag.status})
-        sag.historik.tilfoej("Notat", "æøå")
-        igen = self._rundtur(sag)
-        self.assertEqual(igen.til_dict() | {"version": 0, "opdateret": ""},
-                         sag.til_dict() | {"version": 0, "opdateret": ""})
-        self.assertTrue(igen.historik.er_intakt())
-        self.assertEqual(igen.version, 3)
-
-    def test_onboarding_rundtur(self):
-        sag = OnboardingForloeb("Ole Fiktiv", stilling="FM", omraade="Område Nord",
-                                ansaettelsesdato="2026-11-01", ansvarlig="HR")
-        sag.skabelon = {"id": "6f1d3c52-6a0e-4d1b-9a7e-2c5b8f0e1a11", "navn": "S", "version": 2}
-        igen = self._rundtur(sag)
-        self.assertEqual((igen.stilling, igen.omraade, igen.ansaettelsesdato, igen.loennr),
-                         ("FM", "Område Nord", "2026-11-01", ""))
-        self.assertEqual(igen.skabelon, sag.skabelon)
-
-    def test_payload_indeholder_kun_aendringer(self):
-        sag = Medarbejder("1", "A", "2026-11-30", opgaver=[Opgave("x"), Opgave("y")])
-        forrige = mapping.sag_til_raekker(sag)
-        ny = sag.kopi()
-        ny.opgaver[1].ansvarlig = "IT"
-        del ny.opgaver[0]
-        ny.historik.tilfoej("Ændret")
-        payload = mapping.rpc_payload(mapping.sag_til_raekker(ny), forrige)
-        self.assertEqual([t["id"] for t in payload["tasks_upsert"]], [ny.opgaver[0].id])
-        self.assertEqual(payload["tasks_delete"], [sag.opgaver[0].id])
-        self.assertEqual(len(payload["events"]), 1)
-        self.assertEqual(payload["reminders_upsert"], [])
-        fuld = mapping.rpc_payload(mapping.sag_til_raekker(ny), None)
-        self.assertTrue(fuld["tasks_replace"])
-
     def test_tidspunkter_rundtur(self):
         lokal = "2026-03-29T02:30:00"   # nat med sommertidsskift
         for tekst in ("2026-10-22T14:03:05", "2026-10-25T02:30:00", lokal):
@@ -333,13 +268,14 @@ class MappingTest(unittest.TestCase):
                                  mapping.fra_tidspunkt(mapping.til_tidspunkt(tekst)))))
         self.assertEqual(mapping.fra_tidspunkt(mapping.til_tidspunkt("2026-10-22T14:03:05")),
                          "2026-10-22T14:03:05")
-        self.assertIsNone(mapping.til_dato("ikke en dato"))
-        self.assertEqual(mapping.til_dato(date(2026, 1, 2).isoformat()), "2026-01-02")
+        self.assertIsNone(mapping.til_tidspunkt("ikke et tidspunkt"))
 
-    def test_ugyldigt_id_afvises_foer_databasen(self):
-        sag = Medarbejder("1", "A", "2026-11-30", opgaver=[Opgave("x", id="abc123def456")])
-        with self.assertRaises(ValideringsFejl):
-            mapping.sag_til_raekker(sag)
+    def test_profil_bliver_til_bruger(self):
+        bruger = mapping.bruger_fra_profil({"id": "1", "username": "HAFRA", "role": "Bruger",
+                                            "module_access": ["telefoner"]})
+        self.assertEqual((bruger["brugernavn"], bruger["navn"], bruger["moduler"], bruger["kanal"]),
+                         ("HAFRA", "HAFRA", ["telefoner"], "stabil"))
+        self.assertIsNone(mapping.bruger_fra_profil({"username": "X"})["moduler"])
 
 
 if __name__ == "__main__":

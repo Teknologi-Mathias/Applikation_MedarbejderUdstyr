@@ -1,4 +1,4 @@
-"""Sikker læsning og skrivning af JSON-filer.
+"""Sikker læsning og skrivning af små lokale JSON-filer (fx klargøringsindstillinger).
 
 - Skrivning sker atomisk via en midlertidig fil + os.replace, så en afbrudt
   skrivning aldrig efterlader en halv fil.
@@ -66,21 +66,21 @@ def gem_json(data, fil: Path) -> None:
         raise
 
 
-def tjek_skriveadgang(mappe: Path) -> None:
-    """Opretter mappen og tjekker, at programmet må skrive i den (kaster OSError)."""
-    mappe.mkdir(parents=True, exist_ok=True)
-    fd, sti = tempfile.mkstemp(dir=mappe, prefix=".skrivetest-")
-    os.close(fd)
-    os.remove(sti)
+class JsonLokalFil:
+    """En lille JSON-fil i den lokale mappe, der hører til denne pc.
 
+    En ødelagt fil giver standardværdier (tom dict) i stedet for en fejl.
+    """
 
-def fil_signatur(*filer: Path) -> tuple:
-    """Ændrer sig, når en af filerne ændres (bruges til at opdage andres ændringer)."""
-    signatur = []
-    for fil in filer:
+    def __init__(self, fil: Path):
+        self.fil = fil
+
+    def hent(self) -> dict:
         try:
-            stat = fil.stat()
-            signatur.append((stat.st_mtime_ns, stat.st_size))
-        except OSError:
-            signatur.append(None)
-    return tuple(signatur)
+            return hent_json(self.fil, forventet=dict)
+        except DataFejl:
+            log.exception("Lokal fil %s kunne ikke læses – bruger standardværdier", self.fil)
+            return {}
+
+    def gem(self, data: dict) -> None:
+        gem_json(data, self.fil)

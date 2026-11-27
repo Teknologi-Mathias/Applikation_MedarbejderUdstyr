@@ -73,11 +73,10 @@ class SupabaseKontoRepository:
         return [mapping.bruger_fra_profil(p) for p in svar.data or []]
 
     def katalog(self) -> list[dict]:
-        """Brugernavn og navn på alle aktive brugere (til "Ansvarlig"-listen)."""
+        """Brugernavn og navn på alle aktive brugere (for brugere, der ikke er administrator)."""
         with kald("hente brugerlisten"):
             svar = self.klient.rpc("inbase_user_directory", {}).execute()
-        return [{"brugernavn": r["username"], "navn": r["display_name"] or r["username"],
-                 "roller": list(r.get("roles") or [])}
+        return [{"brugernavn": r["username"], "navn": r["display_name"] or r["username"]}
                 for r in svar.data or []]
 
     ### ----- egen adgangskode -----------------------------------------------
@@ -123,12 +122,6 @@ class SupabaseKontoRepository:
         with kald("ændre moduladgang"):
             self.klient.rpc("inbase_set_module_access",
                             {"p_user_id": bruger_id, "p_modules": moduler}).execute()
-
-    def saet_afdelinger(self, bruger_id: str, afdelinger: list[str]) -> None:
-        """Afdelinger (roller) via RPC'en fra migrering 014 (kun administratorer)."""
-        with kald("ændre afdelinger"):
-            self.klient.rpc("inbase_set_roles",
-                            {"p_user_id": bruger_id, "p_roles": afdelinger}).execute()
 
     def saet_opdateringskanal(self, bruger_id: str, kanal: str) -> None:
         """Opdateringskanal (stabil/pilot) via RPC'en fra migrering 019 (kun administratorer)."""

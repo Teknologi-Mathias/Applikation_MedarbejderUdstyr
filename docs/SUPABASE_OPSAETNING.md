@@ -6,9 +6,8 @@ sig selv – alt herunder er bevidste, manuelle handlinger.
 
 | Del | Hvor |
 |---|---|
-| SQL-migreringer | `app/infrastructure/database/migrations/001`–`023` |
+| SQL-migreringer | `app/infrastructure/database/migrations/001`–`028` |
 | Backup + gendannelsestest | `scripts/backup_supabase.ps1` (afsnit 13) |
-| Engangs-nulstilling | `app/infrastructure/database/reset/nulstil_forretningsdata.sql` |
 | Edge Functions | `supabase/functions/admin-create-user`, `admin-manage-user` |
 | Klientkonfiguration | `%APPDATA%\IN-BASE\.env` på hver pc |
 
@@ -26,7 +25,7 @@ gendannelse via mail.
 * Brugernavnet normaliseres altid: mellemrum fjernes, og der bruges STORE
   bogstaver (`" hafra"` = `HAFRA`). Det er unikt uanset store/små bogstaver,
   2-40 tegn (A-Z, 0-9, `.`, `-`, `_`) og er den identitet, der vises i
-  programmet og står i tidslinjer, kommentarer og historik.
+  programmet og står ved fx oprettede telefoner og udgivelser.
 * Supabase Auth kan kun logge på med e-mail eller telefon. Hver konto har
   derfor et **internt login-alias**, som IN-BASE beregner ud fra
   brugernavnet: `HAFRA` → `hafra@brugere.in-base.invalid`. `.invalid` er et
@@ -47,6 +46,11 @@ gendannelse via mail.
 
 Dashboard → **SQL Editor** → **New query**. Indsæt og kør hver fil for sig,
 i denne rækkefølge, og tjek at hver giver "Success":
+
+> **IN-BASE 2.0 (ren MDM):** En ny database bygges stadig med alle filer i rækkefølge.
+> 006, 014–018 og 020–023 hørte til de fjernede moduler (onboarding, offboarding,
+> Ønsker & Udvikling, kalender); 028 fjerner deres tabeller og funktioner igen. Den
+> fulde app ligger i git (tag `v1.0.6-fuld`).
 
 1. `001_initial_schema.sql` – tabeller, nøgler, statusser, versionstrigger.
 2. `002_rls_policies.sql` – privilegier og Row Level Security.
@@ -123,13 +127,27 @@ i denne rækkefølge, og tjek at hver giver "Success":
 
 23. `023_minut_tjek.sql` – Minut-tjekket i ét kald (`inbase_tick`): profil og signaturer
     for sager, kalender, indstillinger og skabeloner. Klienten henter kun det ændrede
-    (mindre egress på Free-planen). Kræves af klienten fra denne version
-    (`KRAEVET_SKEMA = 23`).
+    (mindre egress på Free-planen). Bruges kun af IN-BASE 1.x.
+
+24. `024_mdm_find_telefon.sql`, 25. `025_mdm_laas_op.sql`, 26. `026_mdm_app_opdatering.sql` –
+    telefonernes anonyme tjek: Find telefon, Lås skærmlåsen op og automatisk opdatering
+    af styrings-appen (se docs/MDM_OPSAETNING.md). `KRAEVET_SKEMA = 26`.
+
+27. `027_mdm_tjek_hvert_kvarter.sql` – "Senest set" skrives højst hvert 10. minut (før:
+    hver time), så det passer med styrings-app 8.4's tjek hvert 15. minut. Samme funktion
+    og samme svar – kan køres med det samme.
+
+28. `028_mdm_oprydning.sql` – IN-BASE 2.0: fjerner tabeller og funktioner for
+    onboarding/offboarding, Ønsker & Udvikling, kalender og det gamle minut-tjek.
+    **Kør den først, når alle pc'er kører IN-BASE 2.0** (Indstillinger → Brugere →
+    Version) – IN-BASE 1.x holder op med at virke bagefter. Tag en backup først. Den
+    stopper selv, hvis en aktiv bruger har meldt en 1.x-version inden for 30 dage.
+    Telefoner, brugere og central opdatering røres ikke.
 
 Kør aldrig filerne igen på en database, hvor de allerede er anvendt (bortset
-fra 004, 015, 016, 017, 018 og 019). Fremtidige ændringer kommer som nye filer `023_...`,
+fra 004, 015, 016, 017, 018 og 019). Fremtidige ændringer kommer som nye filer `029_...`,
 og **hver ny migrering slutter med**
-`insert into public.schema_migrations (version, name) values (20, '020_...') on conflict do nothing;`.
+`insert into public.schema_migrations (version, name) values (29, '029_...') on conflict do nothing;`.
 Afhænger klienten af migreringen, hæves `KRAEVET_SKEMA` i `app/__init__.py` (se
 docs/RELEASE.md, "Central opdatering"). Tag en backup før hver migrering (afsnit 13).
 
@@ -250,8 +268,7 @@ INBASE_SUPABASE_ANON_KEY=sb_publishable_<offentlig nøgle>
 ```
 
 * IN-BASE afviser at starte med en secret-/service_role-nøgle.
-* Mangler filen, viser IN-BASE en fejl med stien – der skiftes aldrig til de
-  gamle JSON-data.
+* Mangler filen, viser IN-BASE en fejl med stien (der findes ingen lokal datakilde).
 * Fra kildekoden læses også `.env` i projektmappen (kun under udvikling).
 * Logfiler: `%LOCALAPPDATA%\IN-BASE\Logs\in-base.log` (færdig app). Der logges
   brugernavne, men aldrig adgangskoder eller tokens.
@@ -282,7 +299,9 @@ sig selv (eller andre) administratorrettigheder, heller ikke uden om programmet.
   bevares. Foretræk deaktivering frem for sletning.
 * **Skift rolle:** Administrator ↔ Bruger. Ændres en brugers rolle, mens
   vedkommende er logget på, logges brugeren ud og skal logge på igen.
-* **Slet:** sletter Auth-kontoen og profilen. Navnet bevares i tidslinjerne.
+* **Slet:** sletter Auth-kontoen og profilen.
+* **Moduladgang:** hvilke moduler en almindelig bruger ser (i dag kun Telefoner).
+  Administratorer har altid adgang til alt.
 
 Man kan ikke deaktivere, slette eller ændre rolle på sig selv, og der skal
 altid være mindst én **aktiv** administrator (tjekkes af Edge Functions og af
@@ -294,39 +313,25 @@ en trigger i databasen).
 2. Opret brugeren `TEST.BRUGER` (rolle Bruger) med en midlertidig kode.
 3. Pc/Windows-bruger B (med sin egen `%APPDATA%\IN-BASE\.env`): log på med
    `test.bruger` og den midlertidige kode → vælg ny kode.
-4. A opretter en offboardingsag. B ser den (listerne opdateres automatisk
-   inden for et minut) og markerer en opgave udført.
-5. A og B åbner samme sag; A gemmer først, derefter B → B får "ændret af …",
-   og intet overskrives.
-6. B kan ikke se *Brugere*/*Data & sikkerhed* og får afslag, hvis B forsøger
-   at ændre opsætning – afslaget kommer fra databasen, ikke kun fra knapperne.
-7. B opretter en indmelding i **Ønsker & Udvikling**; A sætter status *Til
-   vurdering* og tildeler en ansvarlig; B ser ændringen i historikken.
-8. A deaktiverer `TEST.BRUGER` → B logges ud inden for et minut og kan ikke
+4. B ser Telefoner med 🔒. A giver B modulet Telefoner (Brugere → Moduladgang) → B
+   logges ud ved næste sessionstjek, logger på igen og ser nu telefonerne.
+5. B kan ikke se *Brugere*/*Opdateringer* og får afslag, hvis B forsøger at ændre
+   roller eller moduladgang – afslaget kommer fra databasen, ikke kun fra knapperne.
+6. A deaktiverer `TEST.BRUGER` → B logges ud inden for et minut og kan ikke
    logge på igen. Slet eller deaktivér test.bruger, når afprøvningen er færdig.
 
 Samme pc, to profiler: start én IN-BASE, log ud (sidebar), log på som den anden.
 
 ## 9. Gamle lokale data (JSON)
 
-De gamle JSON-data overføres ikke og er afviklet (værktøjet til det er fjernet
-efter brug). Ligger der stadig gamle filer på en pc, slettes de manuelt efter
-jeres slettepolitik: `Data\*.json`, `Data\Backup\` og `Lokal\Offline\`.
+De gamle JSON-data overføres ikke og er afviklet, og JSON-tilstanden er fjernet i
+IN-BASE 2.0. Ligger der stadig gamle filer på en pc, slettes de manuelt efter jeres
+slettepolitik: `Data\*.json`, `Data\Backup\` og `Lokal\Offline\`.
 
-JSON-tilstanden (`INBASE_BACKEND=json`) er kun til udvikling og tests. Den har
-ingen standardbruger; den første administrator oprettes med
-`python tools/opret_json_administrator.py BRUGERNAVN "Navn"`.
+## 10. (udgået) Nulstil forretningsdata
 
-## 10. Nulstil databasen (kun hvis nødvendigt, fx efter en testperiode)
-
-`reset/nulstil_forretningsdata.sql` tømmer alle IN-BASE-forretningstabeller
-(sager, personer, ansættelser, opgaver, rykkere, tidslinjer, skabeloner,
-indstillinger, områder, indmeldinger i Ønsker & Udvikling med kommentarer og
-historik) og `integration_probe`, men IKKE skemaet, de faste stillinger,
-brugerprofiler eller `auth`. Den kører kun, hvis bekræftelseslinjen øverst i
-filen aktiveres i samme kørsel. Kør bagefter `015_seed_standarder.sql` for at
-få standarderne tilbage. Programmet kan ikke kalde nulstillingen. **Tjek i
-Dashboardet, at du er i det rigtige projekt, før du kører den.**
+Nulstillingen af onboarding-/offboardingdata er fjernet sammen med modulerne
+(migrering 028 fjerner tabellerne). Den ligger i git-arkivet (`v1.0.6-fuld`).
 
 ## 11. Byg Windows-appen
 
@@ -352,8 +357,8 @@ afsnit 6); den indlejres ikke i .exe-filen. Logs skrives i `%LOCALAPPDATA%\IN-BA
 
 | Kommando | Kræver | Dækker |
 |---|---|---|
-| `python -m unittest discover -s tests -t .` | intet | domæne, services (inkl. Ønsker & Udvikling og brugernavnsregler), JSON, konfiguration, mapping, Auth-service (mock), brugerflade (offscreen) |
-| `python tools/lokal_testdatabase.py` + `set INBASE_LOKAL_PGRST_URL=http://127.0.0.1:3999` + `python -m unittest tests.test_supabase_lokal` | Docker | repositories + SQL + RLS mod en lokal PostgreSQL/PostgREST: deaktivering, Ønsker & Udvikling uden om programmet, konvertering af gamle e-mail-konti (005), administratorregler i SQL |
+| `python -m unittest discover -s tests -t .` | intet | domæne, MDM-service, QR/klargøringsserver, brugernavnsregler, moduladgang, central opdatering, konfiguration, mapping, Auth-service (falske repositories), brugerflade (offscreen) |
+| `python tools/lokal_testdatabase.py` + `set INBASE_LOKAL_PGRST_URL=http://127.0.0.1:3999` + `python -m unittest tests.test_supabase_lokal` | Docker | repositories + SQL + RLS mod en lokal PostgreSQL/PostgREST: brugere og moduladgang, deaktivering, central opdatering, telefonernes anonyme tjek, konvertering af gamle e-mail-konti (005), administratorregler i SQL |
 | `tests.test_supabase_e2e` (se filens docstring) | Docker + Supabase CLI (`supabase start` + `supabase functions serve`) | Auth-login med brugernavn, Edge Functions, oprettelse/nulstilling/deaktivering/sletning, to "pc'er" |
 
 Den lokale testdatabase kører kun i Docker-containere på din pc – aldrig mod
@@ -409,7 +414,7 @@ projekt). Samme vej som gendannelsestesten afprøver:
      sh -c 'psql --dbname=$INBASE_DB_URL -v ON_ERROR_STOP=1 -1 -f /ud/data_public.sql'
    ```
 4. Konti: indlæs `data_auth.sql` på samme måde. Fejler det (en anden Supabase-version
-   af `auth`), oprettes brugerne igen (afsnit 5 og 7) – sager og historik er intakte.
+   af `auth`), oprettes brugerne igen (afsnit 5 og 7) – telefonerne er intakte.
 5. Deploy Edge Functions (afsnit 4), og ret `%APPDATA%\IN-BASE\.env` på pc'erne, hvis
    projektets URL er ændret.
 

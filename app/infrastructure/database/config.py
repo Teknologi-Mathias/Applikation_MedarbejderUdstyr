@@ -1,4 +1,4 @@
-"""Central konfiguration af datakilden (Supabase eller lokal JSON).
+"""Central konfiguration af forbindelsen til Supabase.
 
 Alle databaseindstillinger læses HER og kun her. Kilder, i prioriteret orden:
 
@@ -8,7 +8,7 @@ Alle databaseindstillinger læses HER og kun her. Kilder, i prioriteret orden:
 3. .env i projektmappen – kun når programmet køres fra kildekoden.
 
 Nøgler:
-  INBASE_BACKEND           supabase | json   (tom = supabase, hvis URL+nøgle er sat)
+  INBASE_BACKEND           supabase (eller tom) – JSON-tilstanden er fjernet
   INBASE_SUPABASE_URL      https://<projekt>.supabase.co
   INBASE_SUPABASE_ANON_KEY projektets offentlige publishable/anon-nøgle
   INBASE_SUPABASE_SCHEMA   public (standard)
@@ -18,7 +18,7 @@ Sikkerhed:
   Adgang til data styres af brugerens login (Supabase Auth) og RLS.
 - service_role/secret-nøgler og databaseadgangskoder afvises – også hvis de
   ved en fejl er indsat som INBASE_SUPABASE_ANON_KEY.
-- Der skiftes aldrig stiltiende til JSON: JSON kræver INBASE_BACKEND=json.
+- Der findes ingen lokal datakilde: uden Supabase-konfiguration starter programmet ikke.
 """
 import base64
 import json
@@ -29,7 +29,6 @@ from pathlib import Path
 from app.infrastructure import stier
 
 BACKEND_SUPABASE = "supabase"
-BACKEND_JSON = "json"
 
 _FORBUDTE = ("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_SECRET_KEY",
              "INBASE_SUPABASE_SERVICE_KEY", "DATABASE_PASSWORD", "POSTGRES_PASSWORD",
@@ -45,7 +44,6 @@ class DatabaseKonfiguration:
     url: str
     anon_noegle: str
     skema: str = "public"
-    backend: str = BACKEND_SUPABASE
     kilder: tuple = ()          # hvilke .env-filer der blev læst (til fejlbeskeder)
 
     @property
@@ -116,8 +114,11 @@ def hent_konfiguration(miljoe=None, filer=None) -> DatabaseKonfiguration:
     if noegle:
         tjek_offentlig_noegle(noegle)
     backend = vaerdier.get("INBASE_BACKEND", "").strip().lower()
-    if backend not in ("", BACKEND_SUPABASE, BACKEND_JSON):
-        raise KonfigurationsFejl(f"INBASE_BACKEND skal være 'supabase' eller 'json' (ikke '{backend}').")
+    if backend == "json":
+        raise KonfigurationsFejl("JSON-tilstanden (INBASE_BACKEND=json) er fjernet i IN-BASE 2.0. "
+                                 "Fjern linjen fra .env – IN-BASE bruger altid Supabase.")
+    if backend not in ("", BACKEND_SUPABASE):
+        raise KonfigurationsFejl(f"INBASE_BACKEND skal være 'supabase' eller tom (ikke '{backend}').")
     if url and not url.startswith("https://") and not url.startswith("http://localhost") \
             and not url.startswith("http://127.0.0.1"):
         raise KonfigurationsFejl("INBASE_SUPABASE_URL skal starte med https://.")
@@ -125,7 +126,6 @@ def hent_konfiguration(miljoe=None, filer=None) -> DatabaseKonfiguration:
         url=url,
         anon_noegle=noegle,
         skema=vaerdier.get("INBASE_SUPABASE_SCHEMA", "public").strip() or "public",
-        backend=backend or BACKEND_SUPABASE,
         kilder=laest,
     )
 

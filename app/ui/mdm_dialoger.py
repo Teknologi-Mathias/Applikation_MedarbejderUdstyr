@@ -511,7 +511,8 @@ class OpdateringDialog(QDialog):
         udgiv_raekke.addWidget(self.udgiv)
         udgiv_raekke.addWidget(lav_info(
             "Appen lægges i Supabase. Hver telefon ser den ved sit næste tjek (oplåsning, lader "
-            "eller senest inden for en time), henter den (ca. 2 MB, også over mobildata) og "
+            "eller senest inden for 15 minutter – en time for styrings-app 8.3 og ældre), "
+            "henter den (ca. 2 MB, også over mobildata) og "
             "installerer den selv – uden kode. Android installerer kun en app, der er signeret "
             "med jeres nøgle. Kolonnen App på Telefoner viser, hvilke der er opdateret."))
         udgiv_raekke.addStretch()
@@ -618,8 +619,8 @@ class _AnmodningDialog(QDialog):
     """Fælles for Find telefon og Lås skærmlåsen op: venter på telefonens svar.
 
     Telefonen kan ikke kaldes udefra – den svarer ved sit næste tjek (forkert mønster, oplåsning,
-    lader/pc, nettet tilbage eller én gang i timen). Mens vinduet er åbent, hentes kun den ene
-    telefon hvert 30. sekund. Lukkes vinduet, står anmodningen fortsat.
+    lader/pc, nettet tilbage eller hvert 15. minut – hver time før 8.4). Mens vinduet er åbent,
+    hentes kun den ene telefon hvert 30. sekund. Lukkes vinduet, står anmodningen fortsat.
 
     Underklasser sætter FELT (anmodningen på MdmEnhed) og ANMOD/ANNULLER (MdmService-metoder),
     tilføjer egne knapper i self.raekke og viser resultatet i _vis()."""
@@ -707,7 +708,8 @@ class FindTelefonDialog(_AnmodningDialog):
         super().__init__(
             parent, service, enhed, "Find telefon",
             "Telefonen svarer, når skærmen tændes, når den kommer på nettet igen, eller senest "
-            "inden for ca. en time. Ligger den slukket eller uden dækning, svarer den, så snart "
+            "inden for ca. 15 minutter (en time med styrings-app 8.3 og ældre). Ligger den "
+            "slukket eller uden dækning, svarer den, så snart "
             "den er tilbage. Kræver IN-BASE Klargøring 7.0.")
         self.igen.setText("Find igen")
         self.kort = lav_knap("Åbn i kort", "primary")
@@ -767,7 +769,7 @@ class LaasOpDialog(_AnmodningDialog):
             linjer.append(
                 f"<b>Venter på {e.navn}</b> – anmodet {vis_tid(e.laas_op_anmodet)}.<br>"
                 "Bed brugeren om at <b>tegne et forkert mønster</b> eller <b>sætte telefonen i "
-                "laderen eller en pc</b>. Så tjekker den med det samme – ellers inden for en time.")
+                "laderen eller en pc</b>. Så tjekker den med det samme – ellers inden for ca. 15 minutter.")
         elif svar.get("ok"):
             linjer.append(
                 f"<b>✔ {e.navn} er låst op</b> {vis_tid(svar.get('modtaget', ''))}.<br>"

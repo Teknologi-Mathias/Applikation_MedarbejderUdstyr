@@ -9,9 +9,9 @@ Opretter og sletter testkonti. Køres derfor KUN, når alle disse er sat:
     INBASE_E2E_OPRET_BRUGERE=1  udtrykkelig tilladelse til at oprette/slette testkonti
     INBASE_E2E_SERVICE_KEY      (valgfri) kun til test af genoptagelse af en afbrudt oprettelse
 
-Kræver migreringerne 001-006 og de deployede Edge Functions.
+Kræver alle migreringer og de deployede Edge Functions.
 
-Brug ALDRIG produktionsprojektet med rigtige medarbejderdata. Se
+Brug ALDRIG produktionsprojektet (rigtige telefoner og brugere). Se
 docs/SUPABASE_OPSAETNING.md, afsnit "Test".
 """
 import os
@@ -22,10 +22,8 @@ import httpx
 
 from app import session
 from app.bootstrap import byg_supabase_tjenester
-from app.domain.opgave import Opgave
 from app.repositories.fejl import DataFejl, ValideringsFejl
 from app.repositories.supabase.mapping import login_alias
-from tests.hjaelp import dato
 
 E = {k: os.environ.get(f"INBASE_E2E_{k}", "") for k in
      ("URL", "ANON_KEY", "ADMIN_USERNAME", "ADMIN_PASSWORD", "OPRET_BRUGERE", "SERVICE_KEY")}
@@ -84,25 +82,14 @@ class SupabaseE2ETest(unittest.TestCase):
         bruger = pc2.auth.log_ind(self.navn, "Min-egen-kode-1")
         self.assertFalse(bruger["skal_skifte_kode"])
 
-        # Fælles data: administratoren opretter en sag – brugeren ser og ændrer den.
-        sag = self.admin.offboarding.ny_sag({"loennr": f"E{uuid.uuid4().hex[:5]}",
-                                             "navn": "E2E Fiktiv", "fratraedelsesdato": dato(-1)})
-        skabelon = next(s for s in self.admin.skabeloner.sagsskabeloner("offboarding")
-                        if s["navn"] == "Standard")
-        sag = self.admin.offboarding.opret(sag, skabelon)
-        self.oprydning.append(lambda: self.admin.offboarding.slet(self.admin.offboarding.hent(sag.id)))
+        # Fælles data: administratoren opretter en telefon – brugeren ser den kun med modulet.
+        enhed = self.admin.mdm.opret({"navn": f"E2E{uuid.uuid4().hex[:5].upper()}"})
+        self.oprydning.append(lambda: self.admin.mdm.repo.slet(enhed.id))
+        self.assertIsNone(pc2.mdm.repo.hent(enhed.id), "uden modulet Telefoner: ingen telefoner")
+        self.admin.auth.saet_moduler(self.navn, ["telefoner"])
+        self.assertEqual(pc2.mdm.repo.hent(enhed.id).navn, enhed.navn)
 
-        session.log_ind(bruger)
-        hos_bruger = pc2.offboarding.hent(sag.id)
-        self.assertIsNotNone(hos_bruger, "ny bruger skal se fælles sager")
-        pc2.offboarding.marker_opgave_udfoert(hos_bruger, hos_bruger.opgaver[0].id)
-        session.log_ind(self.admin.auth._aktuel)
-        igen = self.admin.offboarding.hent(sag.id)
-        self.assertEqual(igen.opgaver[0].status, Opgave.UDFOERT)
-        self.assertEqual(igen.historik.haendelser()[-1]["bruger"], self.navn)
-        self.assertTrue(igen.historik.er_intakt())
-
-        # Almindelig bruger: kan ikke oprette brugere, ændre rolle eller slette sager.
+        # Almindelig bruger: kan ikke oprette brugere, ændre rolle eller slette telefoner.
         session.log_ind(bruger)
         with self.assertRaises(DataFejl):
             pc2.auth.opret("OND", "Ond", "Administrator", "Ond-kode-123")
@@ -112,7 +99,7 @@ class SupabaseE2ETest(unittest.TestCase):
                 "id", bruger["id"]).execute()
         self.assertEqual(pc2.auth.repo.profil(bruger["id"])["rolle"], "Bruger")
         with self.assertRaises(DataFejl):
-            pc2.offboarding.slet(pc2.offboarding.hent(sag.id))
+            pc2.mdm.repo.slet(enhed.id)
         pc2.auth.log_ud()
 
     def test_dublet_nulstilling_deaktivering_og_sletning(self):
@@ -125,8 +112,9 @@ class SupabaseE2ETest(unittest.TestCase):
         self.assertTrue(pc2.auth.log_ind(self.navn, "Ny-midlertidig-2")["skal_skifte_kode"])
 
         # Deaktivering: den åbne session mister adgangen, og ny log på afvises.
+        self.admin.auth.saet_moduler(self.navn, ["telefoner"])
         self.admin.auth.saet_aktiv(self.navn, False, self.admin.auth._aktuel["brugernavn"])
-        self.assertEqual(pc2.offboarding.hent_aktive(), [])
+        self.assertEqual(pc2.mdm.repo.hent_alle(), [])
         with self.assertRaises(DataFejl):
             pc2.auth.kontroller_session()
         self.assertIsNone(ny_pc().auth.log_ind(self.navn, "Ny-midlertidig-2"))
