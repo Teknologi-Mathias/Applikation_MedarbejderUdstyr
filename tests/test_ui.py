@@ -50,9 +50,28 @@ class UiTest(TjenesteTest):
         for noegle in ALLE_SIDER:
             self.vindue.vis_side(noegle)
             _app.processEvents()
-        self.vindue.vis_omraade("telefoner")                  # husker sidste underside
+        top = self.vindue.topbjaelke
+        top.knapper["telefoner_arkiv"].click()                 # faner i topbjælken
         self.assertIs(self.vindue.stak.currentWidget(), self.vindue.telefoner_arkiv)
-        self.assertFalse(self.vindue.fane_ramme.isHidden(), "Telefoner og Arkiv som faner")
+        top.indstillinger_knap.click()                         # tandhjulet
+        self.assertIs(self.vindue.stak.currentWidget(), self.vindue.indstillinger)
+        self.assertTrue(top.indstillinger_knap.isChecked())
+
+    def test_antal_og_markering_filtrerer_listen(self):
+        side = self.vindue.telefoner
+        self.vindue.vis_side("telefoner")
+        ikke_set = side.markeringer["ikke_set"]
+        self.assertTrue(ikke_set.isHidden(), "vises kun, når noget kræver opmærksomhed")
+        self.t.mdm.opret({"navn": "ISM590"})
+        enhed = self.t.mdm.hent_alle()[0]
+        self.t.mdm.repo.opdater([{"id": enhed.id, "status": "Klargjort"}])   # aldrig set
+        self.vindue.vis_side("telefoner")
+        self.assertEqual(side.antal_label.text(), "2 telefoner")
+        self.assertFalse(ikke_set.isHidden())
+        ikke_set.click()
+        self.assertEqual(side.antal_label.text(), "Viser 1 af 2 telefoner")
+        ikke_set.click()                                       # klik igen: alle
+        self.assertEqual(side.antal_label.text(), "2 telefoner")
 
     def test_temaskift(self):
         lilla = FARVER["bg"]

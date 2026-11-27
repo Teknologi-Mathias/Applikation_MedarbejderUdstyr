@@ -41,8 +41,10 @@ import java.util.concurrent.atomic.AtomicReference;
  *     samler det med andre opvågninger og udskyder det om natten/i dvale)
  *   - ved opstart og app-opdatering (Politik.anvend)
  * Er der bedt om positionen, slås placering kortvarigt til, og én position sendes. Er der bedt
- * om oplåsning, sætter LaasOp skærmlåskoden som PIN. Er en nyere styrings-app udgivet, henter og
- * installerer Selvopdatering den (migrering 026). Der spores ikke løbende.
+ * om oplåsning, sætter LaasOp skærmlåskoden som PIN. Er telefonen bedt om at installere en app
+ * (fx FL-UPDATE), gør Pakker det, hvis den mangler eller er ældre (migrering 029). Er en nyere
+ * styrings-app udgivet, henter og installerer Selvopdatering den (migrering 026). Der spores
+ * ikke løbende.
  *
  * Tjekket er en anonym RPC (inbase_mdm_phone_checkin, migrering 024/025) med enhedsnavnet og
  * nøglen sha256("sporing:" + nulstillingskode) – samme som sporingsnoegle() i
@@ -149,7 +151,8 @@ final class Sporing {
         if (navn.isEmpty() || kode.isEmpty() || url.isEmpty()) return;
         String noegle = noegle(kode);
         JSONObject rapport = new JSONObject().put("laas_op_klar", LaasOp.klar(ctx))
-                .put("version", BuildConfig.VERSION_NAME);
+                .put("version", BuildConfig.VERSION_NAME)
+                .put("pakker", Pakker.rapport(ctx));
         JSONObject svar = kald(ctx, url, navn, noegle, null, rapport);
         de.edit().putLong(SENEST, nu).putString(SENEST_SET,
                 new SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.ROOT).format(new Date(nu))).apply();
@@ -159,6 +162,12 @@ final class Sporing {
         }
         if (svar.optBoolean("find")) {
             kald(ctx, url, navn, noegle, position(ctx), null);
+        }
+        // Installér en app, telefonen er bedt om (fx FL-UPDATE), migrering 029.
+        JSONObject pakkeSvar = Pakker.tjek(ctx, url, navn, noegle, svar.optJSONObject("pakke"));
+        if (pakkeSvar != null) {
+            kald(ctx, url, navn, noegle, null, new JSONObject().put("pakke_svar", pakkeSvar)
+                    .put("pakker", Pakker.rapport(ctx)));
         }
         // Sidst: installeres en ny version af denne app, lukkes processen undervejs.
         Selvopdatering.tjek(ctx, url, navn, noegle, svar.optJSONObject("app"));

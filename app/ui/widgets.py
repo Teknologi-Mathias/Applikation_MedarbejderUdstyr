@@ -1,6 +1,6 @@
-"""Hjælpeklasser til medarbejdertabellerne."""
+"""Hjælpeklasser til tabellerne (sortering og statusprikker)."""
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
     QStyle,
@@ -30,58 +30,45 @@ class SortItem(QTableWidgetItem):
 
 
 class PilleDelegate(QStyledItemDelegate):
-    """Tegner cellens tekst som en farvet pille (bruges til Status og Udstyr).
+    """Tegner en farvet prik foran cellens tekst (Status og markeringer som "ikke set").
 
-    Farverne hentes fra cellens STIL_ROLE; uden stil tegnes almindelig tekst.
+    Farven hentes fra cellens STIL_ROLE ({"farve", "tekst", …} – en tone fra temaet); uden
+    stil tegnes cellen som alle andre. Navnet er bevaret fra de tidligere "piller".
     """
 
+    PRIK = 8
+
     def paint(self, painter, option, index):
+        stil = index.data(STIL_ROLE)
+        if not stil:                            # ingen markering: almindelig celle
+            super().paint(painter, option, index)
+            return
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
         tekst = opt.text
         opt.text = ""
-
         widget = opt.widget
         stil_objekt = widget.style() if widget else QApplication.style()
-        # Tegner baggrund og markering, men uden tekst.
-        stil_objekt.drawControl(
-            QStyle.ControlElement.CE_ItemViewItem, opt, painter, widget
-        )
+        # Baggrund og markering, men uden tekst.
+        stil_objekt.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, widget)
 
-        stil = index.data(STIL_ROLE)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        font = QFont(painter.font())
-        font.setPixelSize(12)
-        font.setBold(True)
-        painter.setFont(font)
-
-        # Pillen må aldrig tegne ud over sin egen celle.
         painter.setClipRect(opt.rect)
-        bredde = min(
-            painter.fontMetrics().horizontalAdvance(tekst) + 26,
-            max(0, opt.rect.width() - 20),
-        )
-        hoejde = 24
-        rect = QRectF(
-            opt.rect.left() + 10,
-            opt.rect.center().y() - hoejde / 2 + 0.5,
-            bredde,
-            hoejde,
-        )
-
-        if stil:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(stil["bg"]))
-            painter.drawRoundedRect(rect, hoejde / 2, hoejde / 2)
-            painter.setPen(QColor(stil["tekst"]))
-        else:
-            painter.setPen(QColor(FARVER["text"]))
-
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tekst)
+        x = opt.rect.left() + 12
+        midte = opt.rect.center().y() + 0.5
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(stil.get("farve", stil["tekst"])))
+        painter.drawEllipse(QRectF(x, midte - self.PRIK / 2, self.PRIK, self.PRIK))
+        # Advarsler (rød tone) står også i farve; ellers almindelig tekstfarve.
+        painter.setPen(QColor(stil["tekst"] if stil.get("fremhaev") else FARVER["text"]))
+        tekst_rect = QRectF(x + self.PRIK + 8, opt.rect.top(),
+                            opt.rect.right() - x - self.PRIK - 8, opt.rect.height())
+        painter.drawText(tekst_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                         painter.fontMetrics().elidedText(tekst, Qt.TextElideMode.ElideRight,
+                                                          int(tekst_rect.width())))
         painter.restore()
 
     def sizeHint(self, option, index):
         hint = super().sizeHint(option, index)
-        return QSize(max(hint.width(), 150), hint.height())
+        return QSize(hint.width() + self.PRIK + 8, hint.height())

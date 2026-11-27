@@ -54,6 +54,7 @@ klargøringen. Alternativt kan du angive et https-link. APK'en ændres ikke.
    6. `app/infrastructure/database/migrations/025_mdm_laas_op.sql` (Lås skærmlåsen op)
    7. `app/infrastructure/database/migrations/026_mdm_app_opdatering.sql` (automatisk opdatering)
    8. `app/infrastructure/database/migrations/027_mdm_tjek_hvert_kvarter.sql` ("Senest set" hvert 10. minut)
+   9. `app/infrastructure/database/migrations/029_mdm_app_pakker.sql` (installér FL-UPDATE på én telefon)
 
    007 skal være kørt først, og det er den allerede.
 2. Styrings-appen ligger færdigbygget i `assets/mdm/inbase-klargoering.apk` og følger med
@@ -62,7 +63,7 @@ klargøringen. Alternativt kan du angive et https-link. APK'en ændres ikke.
 
 ## Byg styrings-appen
 
-Kræver Android Studio og en IN-BASE-**administratorkonto**: `.\scripts\byg_klargoering_apk.ps1`
+Kræver Android Studio og en IN-BASE-**administratorkonto**: `.scripts\byg_klargoering_apk.ps1`
 
 Telefonerne accepterer kun en ny version, hvis den er signeret med samme nøgle som den app,
 de blev klargjort med. Nøglen ligger derfor i Supabase (tabellen `mdm_signing_key`, migrering
@@ -170,6 +171,19 @@ når telefonen genstarter.
 Trafik: ca. 2 MB pr. telefon pr. udgivelse, dvs. ca. 200 MB for 100 telefoner. Udgiv derfor
 samlet, ikke hver build. Mislykkes en installation, prøver telefonen samme version igen efter
 6 timer.
+
+**Installér FL-UPDATE på én telefon (styrings-app 8.5 eller nyere).** Kræver migrering 029.
+Til en telefon, hvor FL-UPDATE er forsvundet. Der skubbes aldrig til alle telefoner.
+1. `assets/mdm/FL-Update.apk` er den version, der installeres. IN-STORE MDM læser selv
+   pakkenavn og version ud af filen.
+2. Vælg telefonen → **Handling → Installér FL-UPDATE…**, og bekræft. Filen lægges i Supabase
+   (kun første gang for hver udgave), og kun denne telefon bliver bedt om at installere.
+3. Telefonen svarer ved sit næste tjek (oplåsning, lader eller senest inden for ca. 15
+   minutter). Mangler FL-UPDATE, eller er den ældre end filen, henter telefonen filen (ca.
+   1,3 MB), tjekker kontrolsum og pakkenavn, installerer stille og spærrer appen mod
+   afinstallation – som ved klargøringen. Har den samme eller en nyere version (fx 1.3.1, når
+   filen er 1.2.1), installeres intet, og den melder blot, hvad den har.
+4. Vinduet viser svaret. **Annullér anmodning** fjerner den, hvis telefonen ikke har svaret.
 
 **Opdater styrings-appen – manuelt (ældre telefoner, én gang).** Telefoner med 7.0 eller
 ældre kan ikke opdatere sig selv. De skal have 8.0 én gang på denne måde, og derefter

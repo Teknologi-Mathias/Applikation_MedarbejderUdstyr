@@ -23,7 +23,7 @@ from app.ui.theme import anvend_tema
 log = logging.getLogger("in-base")
 
 # Egen identitet over for Windows, så proceslinjen og notifikationer viser
-# IN-BASE-logoet – også når programmet køres fra kildekoden (python.exe).
+# programikonet – også når programmet køres fra kildekoden (python.exe).
 WINDOWS_APP_ID = "IN-BASE !PROTOTYPE!"
 
 

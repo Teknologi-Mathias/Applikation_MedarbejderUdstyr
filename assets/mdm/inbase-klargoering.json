@@ -11,8 +11,8 @@
       "type": "SINGLE",
       "filters": [],
       "attributes": [],
-      "versionCode": 12,
-      "versionName": "8.4",
+      "versionCode": 13,
+      "versionName": "8.5",
       "outputFile": "app-release.apk"
     }
   ],

@@ -1,4 +1,4 @@
-"""Enkle streg-ikoner til menu, kort og køer – ét fælles sæt, farvet efter temaet.
+"""Enkle streg-ikoner til topbjælken – ét fælles sæt, farvet efter temaet.
 
 Ikonerne understøtter teksten; de erstatter den aldrig. Alle er tegnet på et
 24×24-gitter med samme stregtykkelse, så de ser ens ud. Farven sættes, når
@@ -10,6 +10,8 @@ from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
 
 _FORMER = {
     "telefon": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    "arkiv": '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 '
+             '1 0 0 0 1-1V9M10 13h4"/>',
     "indstillinger": '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/>'
                      '<g stroke-width="3"><path d="M19 12h3M2 12h3M12 19v3M12 2v3"/>'
                      '<path d="M16.9 16.9l2.2 2.2M4.9 4.9l2.2 2.2M16.9 7.1l2.2-2.2M4.9 19.1l2.2-2.2"/>'

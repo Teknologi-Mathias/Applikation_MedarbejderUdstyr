@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import APP_NAVN
 from app.domain import mdm_enhed as md
 from app.infrastructure.mdm.lokal_server import KlargoeringsServer, netvaerk
 from app.infrastructure.mdm.qr import qr_matrix
@@ -410,7 +411,7 @@ class KlargoeringDialog(QDialog):
             self.stor_knap.show()
         except OSError as fejl:
             self.fejl_label.setText(f"Klargøringsserveren kunne ikke starte ({fejl}). Er port 8765 "
-                                    "optaget af et andet IN-BASE-vindue?")
+                                    f"optaget af et andet {APP_NAVN}-vindue?")
             return
         except DataFejl as fejl:
             self.fejl_label.setText(str(fejl))
@@ -419,7 +420,7 @@ class KlargoeringDialog(QDialog):
             self.fejl_label.setText("QR-koden virker, men:\n• " + "\n• ".join(k.advarsler))
         self.vis_knap.setText("Lav ny QR-kode")
         self.status.setText(f"Venter på telefonen … (pc: {url})\n\nNulstillingskode: "
-                            f"{k.nulstillingskode}  (gemt i IN-BASE)")
+                            f"{k.nulstillingskode}  (gemt i {APP_NAVN})")
 
     def _vis_stor_qr(self):
         """QR-koden over hele skærmen – klik eller Esc lukker. Serveren kører videre."""
@@ -534,7 +535,7 @@ class OpdateringDialog(QDialog):
         except OSError as fejl:
             self.server = None
             self.status.setText(f"Serveren kunne ikke starte ({fejl}). Er port 8765 optaget af "
-                                "et andet IN-BASE-vindue?")
+                                f"et andet {APP_NAVN}-vindue?")
         manuel_titel = QLabel("<b>Manuelt</b> – ældre telefoner (én gang, derefter automatisk)")
         trin = QLabel(
             "<ol style='margin-left:-20px'>"
@@ -782,3 +783,38 @@ class LaasOpDialog(_AnmodningDialog):
             linjer.append(f"Telefonen svarede {vis_tid(svar.get('modtaget', ''))}, men kunne "
                           f"ikke låses op: {svar['fejl']}")
         self._vis_linjer(linjer)
+
+
+class PakkeDialog(_AnmodningDialog):
+    """Installér FL-UPDATE på én telefon: venter på telefonens svar (migrering 029)."""
+    FELT, ANMOD, ANNULLER = "pakke_anmodet", "installer_fl_update", "annuller_pakke"
+
+    def __init__(self, parent, service, enhed):
+        super().__init__(
+            parent, service, enhed, "Installér FL-UPDATE",
+            "Telefonen installerer ved sit næste tjek (når den låses op, sættes i laderen eller "
+            "senest inden for ca. 15 minutter) – kun hvis FL-UPDATE mangler eller er ældre end "
+            "filen i assets/mdm. En nyere version røres ikke. Kræver styrings-app 8.5.")
+        self._vis()
+
+    def _vis(self) -> None:
+        super()._vis()
+        e, svar = self.enhed, self.enhed.pakke_svar
+        linjer = []
+        if e.app_version and md.foraeldet_app(e, "8.5"):
+            linjer.append(f"⚠ {e.navn} har styrings-app {e.app_version}. Installationen kræver "
+                          "8.5 – opdatér den først (Opdater telefoner…).")
+        if e.pakke_anmodet:
+            linjer.append(f"<b>Venter på {e.navn}</b> – anmodet {vis_tid(e.pakke_anmodet_tid)}.")
+        elif svar:
+            tid = vis_tid(svar.get("modtaget", ""))
+            version = f" (version {svar['version']})" if svar.get("version") else ""
+            if svar.get("ok") and svar.get("fejl"):       # allerede installeret
+                linjer.append(f"✔ {e.navn} svarede {tid}: {svar['fejl']}{version}")
+            elif svar.get("ok"):
+                linjer.append(f"<b>✔ FL-UPDATE er installeret</b> på {e.navn} {tid}{version}.")
+            else:
+                linjer.append(f"Telefonen svarede {tid}, men kunne ikke installere: "
+                              f"{svar.get('fejl', 'ukendt fejl')}")
+        self._vis_linjer(linjer)
+

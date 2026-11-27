@@ -118,13 +118,13 @@ def scroll_side(side: QWidget) -> QVBoxLayout:
 
 
 def lav_app_ikon() -> QIcon:
-    """IN-BASE-logoet som ikon (vinduer, proceslinje, ikon ved uret, notifikationer).
+    """Programikonet (vinduer, proceslinje, ikon ved uret, notifikationer, log på).
 
     IN-BASE.ico indeholder færdige størrelser fra 16 til 256 px (lavet med
-    tools/lav_ikon.py ud fra IN-BASE-ikon.svg).
+    tools/lav_ikon.py ud fra IN-STORE-MDM-ikon.svg; filnavnet bevares for installerens skyld).
     """
     ico = ASSETS_MAPPE / "IN-BASE.ico"
-    return QIcon(str(ico if ico.exists() else ASSETS_MAPPE / "IN-BASE-ikon.svg"))
+    return QIcon(str(ico if ico.exists() else ASSETS_MAPPE / "IN-STORE-MDM-ikon.svg"))
 
 
 def lav_logo(stoerrelse: int) -> QLabel:

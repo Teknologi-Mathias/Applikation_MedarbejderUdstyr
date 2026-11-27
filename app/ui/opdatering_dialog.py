@@ -1,4 +1,4 @@
-"""Ny version af IN-BASE: hvad er nyt, hent (med fremdrift) og installér.
+"""Ny version af programmet: hvad er nyt, hent (med fremdrift) og installér.
 
 Dialogen henter selv installeren, hvis den ikke allerede er hentet i
 baggrunden. Ved "Opdater og genstart" accepteres dialogen med installer_sti;
@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout
 
-from app import version_tupel
+from app import APP_NAVN, version_tupel
 from app.ui.baggrund import koer_i_baggrund
 from app.ui.hjaelpere import lav_knap
 
@@ -28,14 +28,15 @@ class OpdateringDialog(QDialog):
         self.status = status
         self.installer_sti: Path | None = hentet
         maal = status.maal
-        self.setWindowTitle("IN-BASE skal opdateres" if status.tvungen else "Ny version af IN-BASE")
+        self.setWindowTitle(f"{APP_NAVN} skal opdateres" if status.tvungen
+                            else f"Ny version af {APP_NAVN}")
         self.setMinimumWidth(480)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
         titel = QLabel(f"Version {maal.version} er klar" if maal
-                       else "Din version af IN-BASE kan ikke bruges længere")
+                       else f"Din version af {APP_NAVN} kan ikke bruges længere")
         titel.setObjectName("sagTitel")
         layout.addWidget(titel)
 
@@ -62,7 +63,7 @@ class OpdateringDialog(QDialog):
 
         knapper = QHBoxLayout()
         knapper.addStretch()
-        self.senere = lav_knap("Afslut IN-BASE" if status.tvungen else "Senere")
+        self.senere = lav_knap(f"Afslut {APP_NAVN}" if status.tvungen else "Senere")
         self.senere.clicked.connect(self.reject)
         self.opdater_knap = lav_knap("Opdater og genstart", "primary")
         self.opdater_knap.clicked.connect(self._opdater)
@@ -83,11 +84,12 @@ class OpdateringDialog(QDialog):
             return (f"Du har version {nu}, som ikke længere må bruges, og der er ingen nyere "
                     "version til dig endnu. Kontakt en administrator.")
         if maal.tupel < version_tupel(nu):
-            start = f"Version {nu} er trukket tilbage. IN-BASE går tilbage til version {maal.version}."
+            start = (f"Version {nu} er trukket tilbage. {APP_NAVN} går tilbage til version "
+                     f"{maal.version}.")
         else:
             start = f"Du har version {nu}."
         slut = (" Opdateringen er påkrævet, før du kan arbejde videre." if self.status.tvungen
-                else " IN-BASE lukker, opdateres og starter igen – det tager under et minut. "
+                else f" {APP_NAVN} lukker, opdateres og starter igen – det tager under et minut. "
                      "Ændringer, du allerede har gemt, er gemt.")
         return start + slut
 

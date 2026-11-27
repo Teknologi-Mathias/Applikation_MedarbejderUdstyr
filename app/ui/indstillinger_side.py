@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import session
+from app import APP_NAVN, session
 from app.services.indstillinger_service import TEMAER
 from app.ui.bruger_side import BrugerSide
 from app.ui.fejl import FEJL, udfoer
@@ -96,7 +96,7 @@ class GenereltPanel(QWidget):
         # --- forbindelse ---
         kort, lag = _kort(
             "Forbindelse",
-            "IN-BASE arbejder direkte i den fælles database (Supabase). Alle ændringer gemmes "
+            f"{APP_NAVN} arbejder direkte i den fælles database (Supabase). Alle ændringer gemmes "
             "med det samme og ses på andre pc'er. Uden forbindelse kan der ikke arbejdes.",
         )
         self.lagring_status = QLabel(f"ONLINE – {tjenester.kilde}")
@@ -150,7 +150,7 @@ class IndstillingerSide(QWidget):
         super().__init__()
         self.t = tjenester
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setContentsMargins(28, 20, 28, 24)
         layout.setSpacing(10)
         hoved, _ = lav_sidehoved("Indstillinger", "Personlige valg og administration.")
         layout.addLayout(hoved)
@@ -164,7 +164,7 @@ class IndstillingerSide(QWidget):
         self._paneler = [
             (self.generelt, "Generelt", "Tema, notifikationer og adgangskode", False),
             (self.brugere, "Brugere", "Brugerkartotek, roller og moduladgang", True),
-            (self.opdateringer, "Opdateringer", "Udgiv nye versioner af IN-BASE til alle klienter",
+            (self.opdateringer, "Opdateringer", f"Udgiv nye versioner af {APP_NAVN} til alle pc'er",
              True),
         ]
         for panel, navn, tip, _ in self._paneler:

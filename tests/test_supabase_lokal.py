@@ -323,6 +323,56 @@ class SupabaseLokalTest(unittest.TestCase):
         admin.opdater([{"id": enhed.id, "arkiveret": nu()}])
         admin.slet(enhed.id)
 
+    # ----- installér en app på én telefon, fx FL-UPDATE (migrering 029) -----
+
+    def test_app_installeres_paa_en_telefon_ad_gangen(self):
+        enhed, anden = self.ny_telefon(), self.ny_telefon("87654321")
+        anonym = klient(jwt("anon"))
+        noegle = md.sporingsnoegle("01234567")
+        pakke = f"dk.test.p{uuid.uuid4().hex[:8]}"
+        apk = b"PK\x03\x04" + uuid.uuid4().bytes * 100
+        with self.assertRaises(DataFejl):              # kun med modulet Telefoner
+            self.anne.mdm.gem_pakke(pakke, 117, "1.2.1", apk)
+        with self.assertRaises(ValideringsFejl):       # styrings-appen har sin egen vej
+            self.admin.mdm.gem_pakke("dk.instore.inbase.klargoering", 1, "1", apk)
+        with self.assertRaises(ValideringsFejl):       # appen skal ligge i Supabase først
+            self.admin.mdm.anmod_pakke(enhed.id, pakke)
+        self.admin.mdm.gem_pakke(pakke, 117, "1.2.1", apk)
+        self.admin.mdm.anmod_pakke(enhed.id, pakke)
+        self.assertEqual(self.admin.mdm.hent(enhed.id).pakke_anmodet, pakke)
+        self.assertEqual(self.admin.mdm.hent(anden.id).pakke_anmodet, "", "kun den ene telefon")
+
+        def tjek(navn, kode, rapport=None):
+            return anonym.rpc("inbase_mdm_phone_checkin", {
+                "p_name": navn, "p_key": md.sporingsnoegle(kode),
+                "p_report": rapport}).execute().data
+
+        def hent(navn, kode):
+            return anonym.rpc("inbase_mdm_phone_package", {
+                "p_name": navn, "p_key": md.sporingsnoegle(kode),
+                "p_package": pakke}).execute().data
+
+        self.assertEqual(tjek(enhed.navn, "01234567")["pakke"],
+                         {"pakke": pakke, "version_code": 117, "version": "1.2.1",
+                          "sha256": hashlib.sha256(apk).hexdigest()})
+        self.assertNotIn("pakke", tjek(anden.navn, "87654321"))
+        self.assertEqual(base64.b64decode(hent(enhed.navn, "01234567")), apk)
+        self.assertIsNone(hent(anden.navn, "87654321"), "uden anmodning: ingen fil")
+        self.assertIsNone(hent(enhed.navn, "99999999"), "forkert nøgle")
+
+        tjek(enhed.navn, "01234567", {"pakke_svar": {"pakke": pakke, "ok": True, "version": "1.2.1"},
+                                      "pakker": {pakke: 117, "x" * 200: 1, "tekst": "nej"}})
+        efter = self.admin.mdm.hent(enhed.id)
+        self.assertEqual(efter.pakke_anmodet, "", "anmodningen nulstilles, når telefonen svarer")
+        self.assertEqual((efter.pakke_svar["ok"], efter.pakke_svar["version"]), (True, "1.2.1"))
+        self.assertTrue(efter.pakke_svar["modtaget"])
+        self.assertEqual(efter.pakker, {pakke: 117}, "kun tal og rimelige pakkenavne gemmes")
+        self.assertNotIn("pakke", tjek(enhed.navn, "01234567"))
+
+        self.admin.mdm.anmod_pakke(enhed.id, pakke)      # annullér igen
+        self.admin.mdm.anmod_pakke(enhed.id, None)
+        self.assertEqual(self.admin.mdm.hent(enhed.id).pakke_anmodet, "")
+
 
 if __name__ == "__main__":
     unittest.main()

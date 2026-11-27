@@ -1,7 +1,7 @@
 """Telefoner (MDM) i Supabase (tabellen og RPC'erne fra migrering 007 og 008).
 
 Styrings-appen til automatisk opdatering udgives med RPC'en fra migrering 026 (ét kald, appen
-som base64).
+som base64). En app (fx FL-UPDATE) installeres på én telefon ad gangen (migrering 029).
 
 Læsning direkte fra tabellen (RLS: kun administratorer). Oprettelse og
 ændringer går gennem RPC'erne – flere ændringer kan sendes i ét kald. Sletning direkte.
@@ -58,6 +58,26 @@ class SupabaseMdmRepository:
         with kald("hente den udgivne styrings-app"):
             svar = self.klient.rpc("inbase_mdm_app_info", {}).execute()
         return mapping.mdm_app_fra_rpc(svar.data)
+
+    def pakker_info(self) -> list[dict]:
+        with kald("hente de udgivne apps"):
+            svar = self.klient.rpc("inbase_mdm_packages_info", {}).execute()
+        return mapping.mdm_pakker_fra_rpc(svar.data)
+
+    def gem_pakke(self, pakke: str, version_code: int, version_name: str,
+                  apk: bytes) -> list[dict]:
+        with kald("lægge appen i Supabase"):
+            svar = self.klient.rpc("inbase_mdm_publish_package", {
+                "p_package": pakke, "p_version_code": version_code,
+                "p_version_name": version_name,
+                "p_apk": base64.b64encode(apk).decode("ascii")}).execute()
+        return mapping.mdm_pakker_fra_rpc(svar.data)
+
+    def anmod_pakke(self, enhed_id: str, pakke: str | None) -> None:
+        """Beder én telefon om at installere appen (None = annullér)."""
+        with kald("sende anmodningen til telefonen"):
+            self.klient.rpc("inbase_mdm_request_package",
+                            {"p_device_id": enhed_id, "p_package": pakke}).execute()
 
     def udgiv_app(self, version_code: int, version_name: str, apk: bytes) -> dict:
         with kald("udgive styrings-appen"):

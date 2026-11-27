@@ -1,6 +1,8 @@
 """Laver assets/IN-BASE.ico (Windows-ikon til .exe, proceslinje og Jobliste).
 
-Ikonet renderes fra assets/IN-BASE-ikon.svg i flere størrelser og pakkes i
+Filnavnet IN-BASE.ico bevares, fordi installer og PyInstaller-spec peger på det.
+
+Ikonet renderes fra assets/IN-STORE-MDM-ikon.svg i flere størrelser og pakkes i
 én .ico-fil (PNG-baserede billeder, understøttet siden Windows Vista).
 Kør igen, hvis logoet ændres:
 
@@ -15,7 +17,7 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ROD = Path(__file__).resolve().parents[1]
-KILDE = ROD / "assets" / "IN-BASE-ikon.svg"
+KILDE = ROD / "assets" / "IN-STORE-MDM-ikon.svg"
 MAAL = ROD / "assets" / "IN-BASE.ico"
 STOERRELSER = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 

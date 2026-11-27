@@ -1,4 +1,4 @@
-# IN-BASE
+# IN-STORE MDM (tidligere IN-BASE)
 
 **Telefoner (MDM) og administration.**
 Klargøring, overblik og fjernhjælp til firmaets driftstelefoner – uden egen
@@ -112,8 +112,12 @@ ikke i selve .exe-filen og overskrives aldrig ved opgradering.
 
 ## Logo og ikon
 
-* `assets/IN-BASE-logo.svg` / `IN-BASE logo.png` – det originale logo.
-* `assets/IN-BASE-ikon.svg` – samme grafik, kvadratisk beskåret, så det er
-  tydeligt i små størrelser (proceslinje, Jobliste, notifikationer).
-* `assets/IN-BASE.ico` – Windows-ikonet (16–256 px). Ændres logoet, så ret
-  `IN-BASE-ikon.svg` og kør `python tools/lav_ikon.py`.
+* `assets/IN-STORE-MDM-ikon.svg` – programikonet (huset fra IN-STORE-logoet med en telefon).
+* `assets/IN-BASE.ico` – Windows-ikonet (16–256 px), lavet ud fra ikonet med
+  `python tools/lav_ikon.py`. Filnavnet bevares, fordi installer og spec peger på det.
+* `assets/IN-STORE_logo_RGB-positiv.png` – firmalogoet. De gamle IN-BASE-logoer
+  (`IN-BASE-logo.svg`, `IN-BASE-ikon.svg`, `IN-BASE logo.png`) bruges ikke længere.
+
+Programmets viste navn står i `APP_NAVN` i `app/__init__.py`. Exe-fil, installer
+(`IN-BASE-Setup-v*.exe`), `%APPDATA%\IN-BASE` og instans-låsen hedder stadig IN-BASE –
+ændres de, kan installerede pc'er ikke opdatere sig selv.

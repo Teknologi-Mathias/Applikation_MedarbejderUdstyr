@@ -12,16 +12,14 @@ lukkes, data fjernes fra siderne, log på-skærmen vises).
 import logging
 import time
 
-from PySide6.QtCore import Qt, QTime, QTimer
+from PySide6.QtCore import QTime, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QStackedWidget,
-    QTabBar,
     QVBoxLayout,
     QWidget,
 )
@@ -38,29 +36,24 @@ from app.ui.login_dialog import LoginDialog
 from app.ui.mdm_side import MdmArkivSide, MdmSide
 from app.ui.notifikationer import Notifikationer
 from app.ui.opdatering_dialog import OpdateringDialog
-from app.ui.sidebar import FORBINDER, INDSTILLINGER, MISTET, ONLINE, Sidebar
 from app.ui.theme import anvend_tema
+from app.ui.topbjaelke import FORBINDER, INDSTILLINGER, MISTET, ONLINE, Topbjaelke
 
 log = logging.getLogger(__name__)
 
 LAAS = "  🔒"
 STARTSIDE = "telefoner"
 
-# Venstremenuen viser hovedområderne; et områdes undersider vises som faner øverst
-# i arbejdsområdet (et område med én side har ingen faner). Indstillinger er
-# tandhjulet ved brugerområdet. Sidenøglerne styrer adgangen (adgang.modul_for_side):
-# alle områder ses af alle; moduler uden adgang vises med 🔒 og LaastSide.
-# Nyt modul: et område her + modulet i app/domain/adgang.py.
-# (nøgle, menutekst, ikon, [(side, fanetekst), ...])
-OMRAADER = [
-    ("telefoner", "Telefoner (MDM)", "telefon", [
-        ("telefoner", "Telefoner"),
-        ("telefoner_arkiv", "Arkiv"),
-    ]),
+# Topbjælkens faner – én pr. side. Indstillinger er tandhjulet til højre. Sidenøglerne
+# styrer adgangen (adgang.modul_for_side): alle faner ses af alle; sider uden adgang
+# vises med 🔒 og LaastSide.
+# Nyt modul: dets sider her + modulet i app/domain/adgang.py.
+# (nøgle, fanetekst, ikon)
+SIDER = [
+    ("telefoner", "Telefoner", "telefon"),
+    ("telefoner_arkiv", "Arkiv", "arkiv"),
 ]
-# Side -> område (Indstillinger hører ikke til et område).
-OMRAADE_FOR_SIDE = {side: noegle for noegle, _, _, sider in OMRAADER for side, _ in sider}
-ALLE_SIDER = [side for _, _, _, sider in OMRAADER for side, _ in sider] + [INDSTILLINGER]
+ALLE_SIDER = [side for side, _, _ in SIDER] + [INDSTILLINGER]
 
 
 class LaastSide(QWidget):
@@ -69,7 +62,7 @@ class LaastSide(QWidget):
     def __init__(self):
         super().__init__()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setContentsMargins(28, 20, 28, 24)
         hoved, _ = lav_sidehoved("Ingen adgang", "")
         layout.addLayout(hoved)
         self.tekst = QLabel("")
@@ -86,7 +79,7 @@ class LaastSide(QWidget):
 
 class MainWindow(QMainWindow):
     OPDATERINGS_INTERVAL = 60_000  # 60 sekunder, angivet i millisekunder
-    VERSIONS_TJEK = 4 * 3600       # sekunder mellem tjek for en ny version af IN-BASE
+    VERSIONS_TJEK = 4 * 3600       # sekunder mellem tjek for en ny version af programmet
     BAGGRUNDS_TJEK = 5 * 60        # sekunder mellem sessionstjek, mens vinduet er skjult
 
     def __init__(self, tjenester):
@@ -129,36 +122,17 @@ class MainWindow(QMainWindow):
         central = QWidget()
         central.setObjectName("pageRoot")
         self.setCentralWidget(central)
-        rod = QHBoxLayout(central)
+        rod = QVBoxLayout(central)
         rod.setContentsMargins(0, 0, 0, 0)
         rod.setSpacing(0)
 
-        self.sidebar = Sidebar(OMRAADER)
-        self.sidebar.omraade_valgt.connect(self.vis_omraade)
-        self.sidebar.log_ud.connect(self.log_ud)
-        self.sidebar.opdatering_valgt.connect(self.vis_opdatering)
+        self.topbjaelke = Topbjaelke(SIDER)
+        self.topbjaelke.side_valgt.connect(self.vis_side)
+        self.topbjaelke.log_ud.connect(self.log_ud)
+        self.topbjaelke.opdatering_valgt.connect(self.vis_opdatering)
         self.stak = QStackedWidget()
-        # Kontekstuel topmenu: det aktive områdes undersider.
-        self._omraade = None
-        self._sidste_side = {}          # område -> senest viste underside
-        self.faner = QTabBar()
-        self.faner.setExpanding(False)
-        self.faner.setDrawBase(False)
-        self.faner.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.faner.currentChanged.connect(self._fane_valgt)
-        self.fane_ramme = QWidget()
-        self.fane_ramme.setObjectName("omraadeFaner")
-        fane_lag = QHBoxLayout(self.fane_ramme)
-        fane_lag.setContentsMargins(32, 18, 32, 0)
-        fane_lag.addWidget(self.faner)
-        fane_lag.addStretch()
-        arbejdsomraade = QVBoxLayout()
-        arbejdsomraade.setContentsMargins(0, 0, 0, 0)
-        arbejdsomraade.setSpacing(0)
-        arbejdsomraade.addWidget(self.fane_ramme)
-        arbejdsomraade.addWidget(self.stak, 1)
-        rod.addWidget(self.sidebar)
-        rod.addLayout(arbejdsomraade, 1)
+        rod.addWidget(self.topbjaelke)
+        rod.addWidget(self.stak, 1)
 
         self.sider = {}
         self.telefoner = MdmSide(self.t.mdm)
@@ -181,7 +155,7 @@ class MainWindow(QMainWindow):
     def _saet_forbindelse(self, tilstand):
         if tilstand == ONLINE:
             self._sidst_ok = QTime.currentTime().toString("HH:mm")
-        self.sidebar.saet_forbindelse(tilstand, getattr(self, "_sidst_ok", ""))
+        self.topbjaelke.saet_forbindelse(tilstand, getattr(self, "_sidst_ok", ""))
 
     def _minut_tik(self):
         if session.bruger() is None:
@@ -191,6 +165,8 @@ class MainWindow(QMainWindow):
         if self._opdatering_tjekket is None \
                 or time.monotonic() - self._opdatering_tjekket >= self.VERSIONS_TJEK:
             self._tjek_opdatering()
+        if self.stak.currentWidget() is self.telefoner:
+            self.telefoner.tik()        # "Senest set" og nøgletal følger uret (intet hentes)
 
     def _skal_tjekke(self) -> bool:
         """Er vinduet skjult (ved uret eller minimeret), tjekkes sessionen kun hvert
@@ -225,45 +201,9 @@ class MainWindow(QMainWindow):
 
     ### ----- navigation -----------------------------------------------------
 
-    def vis_omraade(self, omraade):
-        """Menuknap: områdets senest viste underside (ellers den første)."""
-        if omraade == INDSTILLINGER:
-            return self.vis_side(INDSTILLINGER)
-        sider = self._sider_i(omraade)
-        self.vis_side(self._sidste_side.get(omraade, sider[0][0]))
-
-    @staticmethod
-    def _sider_i(omraade):
-        return next((s for n, _, _, s in OMRAADER if n == omraade), [])
-
-    def _vis_faner(self, omraade, noegle):
-        """Topmenuen: områdets undersider som faner (skjult ved én side)."""
-        sider = self._sider_i(omraade)
-        self.faner.blockSignals(True)
-        if omraade != self._omraade:
-            while self.faner.count():
-                self.faner.removeTab(0)
-            for _, tekst in sider:
-                self.faner.addTab(tekst.replace("&", "&&"))
-            self._omraade = omraade
-        index = next((i for i, (side, _) in enumerate(sider) if side == noegle), -1)
-        if index >= 0:
-            self.faner.setCurrentIndex(index)
-        self.faner.blockSignals(False)
-        self.fane_ramme.setVisible(len(sider) > 1)
-
-    def _fane_valgt(self, index):
-        sider = self._sider_i(self._omraade)
-        if 0 <= index < len(sider):
-            self.vis_side(sider[index][0])
-
     def vis_side(self, noegle):
         side = self.sider[noegle]
-        omraade = OMRAADE_FOR_SIDE.get(noegle)
-        self.sidebar.marker(omraade or INDSTILLINGER)
-        self._vis_faner(omraade, noegle)
-        if omraade:
-            self._sidste_side[omraade] = noegle
+        self.topbjaelke.marker(noegle)
         modul = adgang.modul_for_side(noegle)
         if not session.har_adgang(modul):
             self.laast_side.vis(modul)
@@ -281,8 +221,8 @@ class MainWindow(QMainWindow):
         if praef is not FEJL:
             anvend_tema(QApplication.instance(), praef["tema"])
             self.notifikationer.slaaet_til = bool(praef["windows_notifikationer"])
-        self.sidebar.opdater_ikoner()
-        self.sidebar.saet_bruger(bruger)
+        self.topbjaelke.opdater_ikoner()
+        self.topbjaelke.saet_bruger(bruger)
         self.anvend_rolle()
         self._saet_forbindelse(FORBINDER)
         self.vis_side(STARTSIDE if session.har_adgang(adgang.TELEFONER) else INDSTILLINGER)
@@ -293,11 +233,11 @@ class MainWindow(QMainWindow):
         self._tjek_opdatering()
 
     def anvend_rolle(self):
-        # Et område er låst, hvis dets sider hører til et modul uden adgang
-        # (fanerne fører så til LaastSide – flytningen giver ingen ny adgang).
-        for noegle, tekst, _, sider in OMRAADER:
-            laast = not session.har_adgang(adgang.modul_for_side(sider[0][0]))
-            self.sidebar.knapper[noegle].setText(
+        # En fane er låst, hvis siden hører til et modul uden adgang (den fører så til
+        # LaastSide – fanen giver ingen ny adgang).
+        for noegle, tekst, _ in SIDER:
+            laast = not session.har_adgang(adgang.modul_for_side(noegle))
+            self.topbjaelke.knapper[noegle].setText(
                 tekst.replace("&", "&&") + (LAAS if laast else ""))
         for side in (self.telefoner, self.telefoner_arkiv):
             side.anvend_rolle(session.har_adgang(adgang.TELEFONER))
@@ -305,7 +245,7 @@ class MainWindow(QMainWindow):
 
     def skift_tema(self, tema):
         anvend_tema(QApplication.instance(), tema)
-        self.sidebar.opdater_ikoner()
+        self.topbjaelke.opdater_ikoner()
         aktuel = self.stak.currentWidget()
         if aktuel in (self.telefoner, self.telefoner_arkiv):
             aktuel.anvend_filter()      # statusfarverne følger temaet – intet hentes igen
@@ -338,12 +278,12 @@ class MainWindow(QMainWindow):
             return
         self._opdatering, self._opdatering_fil = resultat
         maal = self._opdatering.maal
-        self.sidebar.saet_opdatering(maal.version if maal else None)
+        self.topbjaelke.saet_opdatering(maal.version if maal else None)
         if self._opdatering.tvungen:
             self.vis_opdatering()
         elif maal and self._opdatering_fil and self._opdatering_meldt != maal.version:
             self._opdatering_meldt = maal.version
-            self.notifikationer.vis_besked(f"IN-BASE {maal.version} er klar",
+            self.notifikationer.vis_besked(f"{APP_NAVN} {maal.version} er klar",
                                            "Klik på knappen i menuen for at opdatere.")
 
     def _opdatering_fejl(self, fejl):
@@ -363,7 +303,7 @@ class MainWindow(QMainWindow):
         dialog = OpdateringDialog(self, self.t.opdatering, status, self._opdatering_fil)
         if dialog.exec() and dialog.installer_sti:
             if self.instans is not None:
-                self.instans.frigiv()      # installeren må ikke se IN-BASE som kørende
+                self.instans.frigiv()      # installeren må ikke se programmet som kørende
             if udfoer(self, self.t.opdatering.installer, dialog.installer_sti) is not FEJL:
                 self.afslut()
             elif self.instans is not None:
@@ -388,7 +328,7 @@ class MainWindow(QMainWindow):
     def _ryd_sider(self):
         self._opdatering, self._opdatering_fil, self._opdatering_tjekket = None, None, None
         self._tjekket = None
-        self.sidebar.saet_opdatering(None)
+        self.topbjaelke.saet_opdatering(None)
         for side in (self.telefoner, self.telefoner_arkiv):
             side.ryd()
 

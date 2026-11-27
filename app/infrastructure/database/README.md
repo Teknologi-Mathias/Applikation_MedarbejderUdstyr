@@ -15,6 +15,7 @@ Supabase er IN-BASE's fælles datakilde. Opsætning og drift:
 | `migrations/019` | Skemaversion (`schema_migrations`), krav til klienten, central opdatering (`app_releases` + Storage `releases`), opdateringskanal pr. bruger. |
 | `migrations/024`–`027` | Telefonernes anonyme tjek: Find telefon, Lås op, automatisk opdatering af styrings-appen, "senest set" hvert 10. minut. |
 | `migrations/028` | Oprydning: onboarding/offboarding, Ønsker & Udvikling, kalender og minut-tjekket fjernes (IN-BASE 2.0). |
+| `migrations/029` | Installér en app (fx FL-UPDATE) på én telefon ad gangen: `mdm_app_packages`, anmodning og svar på `mdm_devices` og "pakke" i telefonens tjek. |
 | `../../repositories/supabase/` | ALLE kald til tabeller, RPC, Auth og Edge Functions. |
 | `../../repositories/supabase/mapping.py` | Den ENESTE oversættelse domæne ↔ kolonner (feltkort). |
 | `../../../supabase/functions/` | Edge Functions til brugeradministration (servernøgle kun dér). |

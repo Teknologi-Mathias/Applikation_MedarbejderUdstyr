@@ -1,4 +1,4 @@
-"""Indstillinger → Opdateringer (kun administratorer): udgiv nye versioner af IN-BASE.
+"""Indstillinger → Opdateringer (kun administratorer): udgiv nye versioner af programmet.
 
 Byg installeren med scripts\\build_windows.ps1, og træk
 release\\IN-BASE-Setup-v<version>.exe hertil (eller vælg filen). Siden kontrollerer
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import APP_NAVN
 from app.domain import opdatering as op
 from app.infrastructure import stier
 from app.ui.baggrund import koer_i_baggrund
@@ -126,10 +127,11 @@ class OpdateringPanel(QWidget):
         layout.setContentsMargins(0, 12, 0, 0)
         layout.setSpacing(16)
         hoved, _ = lav_sidehoved("Opdateringer",
-                                 "Udgiv en ny version til alle IN-BASE-klienter – de opdaterer sig selv.")
+                                 f"Udgiv en ny version til alle {APP_NAVN}-pc'er – de opdaterer "
+                                 "sig selv.")
         layout.addLayout(hoved)
         if self.service is None:
-            tekst = QLabel("Den centrale opdatering findes kun, når IN-BASE bruger Supabase.")
+            tekst = QLabel("Den centrale opdatering er ikke sat op (kræver Supabase).")
             tekst.setObjectName("hjaelpTekst")
             layout.addWidget(tekst)
             layout.addStretch()

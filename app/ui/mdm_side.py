@@ -1,28 +1,39 @@
-"""Siderne Telefoner (MDM) og Arkiv: driftstelefoner registreret ved ERP-enhedsnavn og klargjort
-fra IN-BASE.
+"""Siderne Telefoner og Arkiv: driftstelefoner registreret ved ERP-enhedsnavn og klargjort
+fra pc'en.
 
 Kun for brugere med modulet Telefoner (og administratorer). Siderne henter fra Supabase, når de
-åbnes eller efter en handling – aldrig i baggrunden. Telefoner, der fjernes fra listen, flyttes til
-Arkiv (ikke slettet), så nulstillingskoden mm. bevares.
+åbnes eller efter en handling – aldrig i baggrunden. Hvert minut regnes "Senest set" og
+markeringerne om ud fra det hentede (tik) – uden netværk. Telefoner, der fjernes fra listen,
+flyttes til Arkiv (ikke slettet), så nulstillingskoden mm. bevares.
 """
-from datetime import date
+from datetime import date, datetime
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QMenu, QMessageBox, QToolButton
+from PySide6.QtWidgets import QFileDialog, QLabel, QMenu, QMessageBox, QPushButton, QToolButton
 
+from app import APP_NAVN
 from app.domain import mdm_enhed as md
 from app.ui.fejl import FEJL, udfoer
 from app.ui.hjaelpere import lav_knap
+from app.ui.liste_side import Filtervalg, Kolonne, ListeSide
 from app.ui.mdm_dialoger import (
     FindTelefonDialog,
     KlargoeringDialog,
     LaasOpDialog,
     OpdateringDialog,
+    PakkeDialog,
     TelefonDialog,
     vis_tid,
 )
-from app.ui.liste_side import Filtervalg, Kolonne, ListeSide
-from app.ui.theme import status_stil
+from app.ui.theme import TONER, status_stil
+
+IKKE_SET, FORAELDET = "ikke_set", "foraeldet"
+
+
+def _advarsel() -> dict:
+    """Rød prik og rød tekst i tabellen (fx "ikke set i 24 t"). Hentes ved hvert kald, så den
+    følger temaet."""
+    return {**TONER["roed"], "fremhaev": True}
 
 
 def _handlingsknap(menu: QMenu) -> QToolButton:
@@ -39,6 +50,7 @@ class _MdmListeSide(ListeSide):
     """Fælles for Telefoner og Arkiv: kolonner, låsning, koder og CSV-eksport."""
 
     def __init__(self, service, titel, undertitel, ekstra_kolonner=(), parent=None):
+        self._nyeste = ""        # styrings-appens nyeste version (på pc'en), fx "8.4"
         kolonner = [
             Kolonne("Enhedsnavn", 130, lambda e: e.navn, tooltip=lambda e: e.note),
             Kolonne("Telefonnr.", 140, lambda e: e.telefonnummer),
@@ -50,14 +62,18 @@ class _MdmListeSide(ListeSide):
             Kolonne("Model", 170, lambda e: e.visningsmodel),
             Kolonne("Serienr.", 140, lambda e: e.serienummer, tooltip=lambda e: e.imei),
             Kolonne("Android", 80, lambda e: e.android_version),
-            Kolonne("App", 60, lambda e: e.app_version,
-                    tooltip=lambda e: "Styrings-appens version (meldt af telefonen)"),
+            Kolonne("App", 70, lambda e: e.app_version,
+                    stil=lambda e: _advarsel() if md.foraeldet_app(e, self._nyeste) else None,
+                    tooltip=lambda e: "Styrings-appens version (meldt af telefonen)"
+                    + (f" – nyeste er {self._nyeste}" if md.foraeldet_app(e, self._nyeste)
+                       else "")),
             *ekstra_kolonner,
             Kolonne("Klargjort", 0, lambda e: vis_tid(e.klargjort), sortering=lambda e: e.klargjort),
         ]
         filtre = [Filtervalg("Status", lambda: list(md.STATUSSER), lambda e: e.status)]
         super().__init__(titel, undertitel, kolonner, filtre=filtre, sorter_efter=0,
-                         parent=parent, soegning=lambda e: f"{e.imei} {e.note}")
+                         parent=parent, soegning=lambda e: f"{e.imei} {e.note}",
+                         enhed=("telefon", "telefoner"))
         self.service = service
         self.soegefelt.setPlaceholderText("Søg på enhedsnavn, nummer, serienr., IMEI …")
 
@@ -66,7 +82,7 @@ class _MdmListeSide(ListeSide):
                                   "administrator, hvis du skal have adgang.")
         self.laast_label.setObjectName("advarsel")
         self.laast_label.setWordWrap(True)
-        self.layout().insertWidget(1, self.laast_label)
+        self.layout().insertWidget(0, self.laast_label)
         self._admin_widgets = [self.soegefelt, self.tabel, *self.filter_felter]
         self.tabel.doubleClicked.connect(lambda _i: self._paa_valgt(self.dobbeltklik))
 
@@ -136,7 +152,7 @@ class _MdmListeSide(ListeSide):
     def eksporter(self) -> None:
         sti, _ = QFileDialog.getSaveFileName(
             self, "Eksportér telefoner og koder",
-            f"IN-BASE telefoner {date.today().isoformat()}.csv", "CSV-fil (*.csv)")
+            f"{APP_NAVN} telefoner {date.today().isoformat()}.csv", "CSV-fil (*.csv)")
         if not sti:
             return
         antal = udfoer(self, self.service.eksporter_csv, sti)
@@ -205,18 +221,41 @@ class _MdmListeSide(ListeSide):
 class MdmSide(_MdmListeSide):
     def __init__(self, service, parent=None):
         super().__init__(
-            service, "Telefoner (MDM)",
-            "Driftstelefoner registreret ved enhedsnavn fra ERP (fx ISM589) og klargjort med "
-            "QR-kode direkte fra IN-BASE. Kun basale apps, FL-UPDATE og FL-TMS.",
-            [Kolonne("Senest set", 130, lambda e: vis_tid(e.senest_set),
+            service, "", "",
+            [Kolonne("Senest set", 110, lambda e: md.siden(e.senest_set, datetime.now()),
                      sortering=lambda e: e.senest_set,
-                     tooltip=lambda e: "Venter på position (Find telefon)" if e.find_anmodet
-                     else "")], parent=parent)
+                     stil=lambda e: _advarsel() if md.ikke_set(e, datetime.now()) else None,
+                     tooltip=lambda e: "\n".join(t for t in (
+                         f"Seneste tjek: {vis_tid(e.senest_set)}" if e.senest_set else
+                         "Har ikke tjekket ind endnu",
+                         "Venter på position (Find telefon)" if e.find_anmodet else "") if t))],
+            parent=parent)
+
+        # Markeringer i tællelinjen – kun synlige, når noget kræver opmærksomhed. Et klik
+        # viser kun de telefoner (klik igen for alle).
+        self._valgt = None
+        self.markeringer = {}
+        for noegle, tip in (
+                (IKKE_SET, f"Klargjorte telefoner, der ikke har tjekket ind i {md.IKKE_SET_TIMER} "
+                           "timer – slukket, uden net eller væk? De tjekker ellers ind hvert "
+                           "15. minut. Klik for kun at vise dem."),
+                (FORAELDET, "Klargjorte telefoner med en ældre styrings-app end den på denne pc. "
+                            "Opdater telefoner… → Udgiv til alle telefoner. Klik for kun at vise "
+                            "dem.")):
+            knap = QPushButton("")
+            knap.setProperty("opmaerksom", True)
+            knap.setCheckable(True)
+            knap.setCursor(Qt.CursorShape.PointingHandCursor)
+            knap.setToolTip(tip)
+            knap.setVisible(False)
+            knap.clicked.connect(lambda _=False, n=noegle: self._vaelg(n))
+            self.markeringer[noegle] = knap
+            self.tilfoej_markering(knap)
 
         self.mangler_label = QLabel("")
         self.mangler_label.setObjectName("advarsel")
         self.mangler_label.setWordWrap(True)
-        self.layout().insertWidget(1, self.mangler_label)
+        self.layout().insertWidget(0, self.mangler_label)
 
         ny = lav_knap("+ Ny telefon", "primary")
         ny.clicked.connect(self.ny)
@@ -237,6 +276,7 @@ class MdmSide(_MdmListeSide):
                             (None, None),
                             ("Find telefon…", self.find_telefon),
                             ("Lås skærmlåsen op…", self.laas_op),
+                            ("Installér FL-UPDATE…", self.installer_fl_update),
                             (None, None),
                             ("Markér som udgået", self.udgaaet), (None, None),
                             ("Fjern fra listen (til Arkiv)…", self.arkiver)))
@@ -258,7 +298,42 @@ class MdmSide(_MdmListeSide):
             mangler = self.service.klargoering_mangler()
             self.mangler_label.setText(mangler)
             self.mangler_label.setVisible(bool(mangler))
+            self._nyeste = self.service.app_paa_pc().get("version", "")
         super().opdater()
+
+    def vis(self, poster):
+        super().vis(poster)
+        self._vis_overblik()
+
+    def ryd(self):
+        super().ryd()
+        self._vis_overblik()
+
+    def tik(self) -> None:
+        """Hvert minut: "Senest set" og nøgletallene følger uret – intet hentes."""
+        if self._poster:
+            self.vis(self._poster)
+
+    ### ----- markeringer i tællelinjen --------------------------------------
+
+    def _vis_overblik(self) -> None:
+        o = md.overblik(self._poster, datetime.now(), self._nyeste)
+        for noegle, antal, tekst in (
+                (IKKE_SET, o.ikke_set, f"ikke set i {md.IKKE_SET_TIMER} t"),
+                (FORAELDET, o.foraeldet, "med ældre styrings-app")):
+            knap = self.markeringer[noegle]
+            knap.setText(f"● {antal} {tekst}")
+            knap.setVisible(antal > 0 or self._valgt == noegle)
+            knap.setChecked(self._valgt == noegle)
+
+    def _vaelg(self, noegle: str) -> None:
+        self._valgt = None if self._valgt == noegle else noegle
+        nu = datetime.now()
+        self.ekstra_filter = {IKKE_SET: lambda e: md.ikke_set(e, nu),
+                              FORAELDET: lambda e: md.foraeldet_app(e, self._nyeste)
+                              }.get(self._valgt)
+        self._vis_overblik()
+        self.anvend_filter()
 
     ### ----- handlinger -----------------------------------------------------
 
@@ -298,7 +373,7 @@ class MdmSide(_MdmListeSide):
                 "3. Telefonen bekræfter ændringen.\n\n"
                 f"Koden må gives til brugeren – den kan kun {handling}. Kræver IN-BASE "
                 "Klargøring 4.0 eller nyere på telefonen.\n\n"
-                f"Gem i IN-BASE, at {enhed.navn} {'har' if til else 'ikke har'} firma-mail?"):
+                f"Gem i {APP_NAVN}, at {enhed.navn} {'har' if til else 'ikke har'} firma-mail?"):
             if udfoer(self, self.service.saet_mail, enhed, til) is not FEJL:
                 self.opdater()
 
@@ -309,6 +384,32 @@ class MdmSide(_MdmListeSide):
             if enhed is FEJL:
                 return
         FindTelefonDialog(self, self.service, enhed).exec()
+        self.opdater()
+
+    def installer_fl_update(self, enhed) -> None:
+        """Beder én telefon om at installere FL-UPDATE fra assets/mdm (hvis den mangler eller er
+        ældre) – eller viser svaret, hvis den allerede er bedt."""
+        if not enhed.pakke_anmodet:
+            pc = udfoer(self, self.service.fl_update_paa_pc)
+            if pc is FEJL:
+                return
+            if pc is None:
+                QMessageBox.information(self, "Installér FL-UPDATE",
+                                        "assets/mdm/FL-Update.apk findes ikke på denne pc.")
+                return
+            har = enhed.pakker.get(pc.pakke)
+            if not self._bekraeft(
+                    "Installér FL-UPDATE",
+                    f"Bed {enhed.navn} om at installere FL-UPDATE {pc.version} "
+                    f"(versionCode {pc.version_kode})?\n\n"
+                    + (f"Telefonen har meldt versionCode {har}.\n\n" if har else "")
+                    + "Telefonen installerer kun, hvis FL-UPDATE mangler eller er ældre. En nyere "
+                    "version røres ikke. Kun denne ene telefon påvirkes."):
+                return
+            enhed = udfoer(self, self.service.installer_fl_update, enhed)
+            if enhed is FEJL:
+                return
+        PakkeDialog(self, self.service, enhed).exec()
         self.opdater()
 
     def laas_op(self, enhed) -> None:
@@ -351,8 +452,8 @@ class MdmArkivSide(_MdmListeSide):
 
     def __init__(self, service, parent=None):
         super().__init__(
-            service, "Arkiv",
-            "Telefoner fjernet fra Telefoner (MDM). De er ikke slettet – nulstillingskoder mm. "
+            service, "",
+            "Telefoner fjernet fra listen. De er ikke slettet – nulstillingskoder mm. "
             "er bevaret, og telefonerne kan gendannes.",
             [Kolonne("Arkiveret", 130, lambda e: vis_tid(e.arkiveret),
                      sortering=lambda e: e.arkiveret)], parent=parent)

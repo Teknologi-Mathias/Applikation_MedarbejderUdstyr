@@ -133,6 +133,26 @@ class MdmServiceTest(TjenesteTest):
         with self.assertRaises(ValideringsFejl):
             self.s.find_telefon(enhed)
 
+    def test_fl_update_installeres_paa_en_telefon_og_filen_laegges_op_en_gang(self):
+        enhed = self.s.opret({"navn": "ISM589"})
+        apk = Path("assets/mdm/FL-Update.apk")
+        if not apk.is_file():
+            self.skipTest("assets/mdm/FL-Update.apk findes ikke")
+        with self.assertRaisesRegex(ValideringsFejl, "ikke klargjort"):
+            self.s.installer_fl_update(enhed, apk)
+        self.s.repo.opdater([{"id": enhed.id, "nulstillingskode": "01234567"}])
+        enhed = self.s.hent(enhed)
+        with mock.patch.object(self.s.repo, "gem_pakke", wraps=self.s.repo.gem_pakke) as gem:
+            self.assertEqual(self.s.installer_fl_update(enhed, apk).pakke_anmodet,
+                             "com.fl.and.installer")
+            self.s.installer_fl_update(enhed, apk)
+        gem.assert_called_once()                       # samme fil lægges kun op én gang
+        self.assertEqual(self.s.hent(enhed).pakke_anmodet, "com.fl.and.installer")
+        self.s.annuller_pakke(enhed)
+        self.assertEqual(self.s.hent(enhed).pakke_anmodet, "")
+        with self.assertRaisesRegex(ValideringsFejl, "Styrings-appen"):
+            self.s.installer_fl_update(enhed, Path("assets/mdm/inbase-klargoering.apk"))
+
     def test_laas_op_anmodes_og_kan_annulleres(self):
         enhed = self.s.opret({"navn": "ISM589"})
         with self.assertRaisesRegex(ValideringsFejl, "nulstillingskode"):
@@ -226,6 +246,43 @@ class MdmServiceTest(TjenesteTest):
         uden = self.s.ny_klargoering(enhed, {})
         ekstra = json.loads(uden.qr_tekst("http://pc:8765"))[E + "PROVISIONING_ADMIN_EXTRAS_BUNDLE"]
         self.assertNotIn("ekstra_apk", ekstra)
+
+
+class ApkInfoTest(unittest.TestCase):
+    @unittest.skipUnless(Path("assets/mdm/inbase-klargoering.json").is_file(), "APK ikke bygget")
+    def test_version_laeses_af_manifestet_som_i_byggets_metadata(self):
+        from app.infrastructure.mdm.apk_info import apk_info
+        meta = json.loads(Path("assets/mdm/inbase-klargoering.json").read_text(encoding="utf-8"))
+        info = apk_info(Path("assets/mdm/inbase-klargoering.apk"))
+        self.assertEqual((info.pakke, info.version_kode, info.version),
+                         ("dk.instore.inbase.klargoering", meta["elements"][0]["versionCode"],
+                          meta["elements"][0]["versionName"]))
+
+    def test_ikke_en_apk_afvises(self):
+        from app.infrastructure.mdm.apk_info import apk_info
+        with self.assertRaises(ValideringsFejl):
+            apk_info(MIGRERING_008)
+
+
+class OverblikTest(unittest.TestCase):
+    def test_ikke_set_foraeldet_og_siden(self):
+        from datetime import datetime
+        nu = datetime(2026, 11, 27, 18, 0)
+        frisk = md.MdmEnhed(navn="A", status=md.KLARGJORT, senest_set="2026-11-27T17:54:00",
+                            app_version="8.4")
+        gammel = md.MdmEnhed(navn="B", status=md.KLARGJORT, senest_set="2026-11-25T09:00:00",
+                             app_version="8.3")
+        aldrig = md.MdmEnhed(navn="C", status=md.KLARGJORT)
+        afventer = md.MdmEnhed(navn="D", status=md.AFVENTER)
+        self.assertEqual((md.siden(frisk.senest_set, nu), md.siden(gammel.senest_set, nu)),
+                         ("for 6 min", "for 2 dage"))
+        self.assertEqual([md.ikke_set(e, nu) for e in (frisk, gammel, aldrig, afventer)],
+                         [False, True, True, False], "kun klargjorte markeres")
+        self.assertEqual([md.foraeldet_app(e, "8.4") for e in (frisk, gammel, aldrig, afventer)],
+                         [False, True, True, False], "uden version = før 8.0")
+        self.assertFalse(md.foraeldet_app(gammel, ""), "ukendt nyeste version: ingen markering")
+        self.assertEqual(md.overblik([frisk, gammel, aldrig, afventer], nu, "8.4"),
+                         md.Overblik(i_alt=4, klargjort=3, afventer=1, ikke_set=2, foraeldet=2))
 
 
 class AendringskodeTest(unittest.TestCase):

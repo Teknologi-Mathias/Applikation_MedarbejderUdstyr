@@ -30,7 +30,7 @@ TEMAER = {
             "danger_bg": "#4D1F2E", "danger_hover": "#5C2537",
             "danger_border": "#6E2A3E", "danger_tekst": "#FFB3BE",
             "groen": "#5FD4A4", "groen_bg": "#1D4237", "groen_tekst": "#9DEBC8",
-            "soejle": "#7B5A8A", "skygge": "#6E000000",
+            "soejle": "#7B5A8A", "skygge": "#6E000000", "accent": "#D08BE3",
         },
         "toner": {
             "roed": {"farve": "#F07A8A", "bg": "#4D1F2E", "tekst": "#FFB3BE"},
@@ -44,17 +44,18 @@ TEMAER = {
     },
     "lys": {
         "farver": {
-            "bg": "#F4F6FA", "sidebar": "#0F172A", "sidebar_hover": "#1E293B",
-            "sidebar_tekst": "#CBD5E1", "sidebar_tekst_staerk": "#FFFFFF",
-            "surface": "#FFFFFF", "surface_2": "#F8FAFC", "hover": "#EEF2F7",
-            "border": "#E2E8F0", "border_strong": "#CBD5E1",
-            "text": "#0F172A", "muted": "#64748B", "dim": "#94A3B8",
-            "primary": "#4F46E5", "primary_hover": "#4338CA",
-            "primary_soft": "#EEF2FF", "primary_tekst": "#3730A3",
+            # IN-STORE: sort/grå med det røde fra logoet som accent.
+            "bg": "#F6F6F7", "sidebar": "#141416", "sidebar_hover": "#2A2A2E",
+            "sidebar_tekst": "#B4B4BB", "sidebar_tekst_staerk": "#FFFFFF",
+            "surface": "#FFFFFF", "surface_2": "#FAFAFA", "hover": "#F1F1F3",
+            "border": "#E4E4E7", "border_strong": "#D4D4D8",
+            "text": "#18181B", "muted": "#6B6B73", "dim": "#A1A1AA",
+            "primary": "#1F1F23", "primary_hover": "#3A3A40",
+            "primary_soft": "#EDEDEF", "primary_tekst": "#18181B",
             "danger_bg": "#FEF2F2", "danger_hover": "#FEE2E2",
             "danger_border": "#FECACA", "danger_tekst": "#B91C1C",
             "groen": "#10B981", "groen_bg": "#D1FAE5", "groen_tekst": "#047857",
-            "soejle": "#A5B4FC", "skygge": "#160F172A",
+            "soejle": "#A1A1AA", "skygge": "#160F172A", "accent": "#C8262D",
         },
         "toner": {
             "roed": {"farve": "#EF4444", "bg": "#FEE2E2", "tekst": "#B91C1C"},
@@ -120,32 +121,45 @@ QToolTip {
     padding: 6px 8px; border-radius: 6px;
 }
 
-/* ---------- Sidebar ---------- */
-#sidebar { background: @SIDEBAR; border-right: 1px solid @SIDEBAR_HOVER; }
-#appTitle { color: white; font-size: 24px; font-weight: 800; letter-spacing: 1px; }
+/* ---------- Topbjælke ---------- */
+#topbjaelke { background: @SIDEBAR; border-bottom: 1px solid @SIDEBAR_HOVER; }
+#appTitle { color: white; font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
 #appSlogan { color: @MUTED; font-size: 12px; }
 #sidebarFod { color: @DIM; font-size: 11px; }
-#sidebarBruger { color: @SIDEBAR_TEKST; font-size: 12px; font-weight: 600; }
-QPushButton[nav="true"] {
-    text-align: left; padding: 10px 14px; border: none;
-    border-radius: 10px; color: @SIDEBAR_TEKST; background: transparent;
-    font-weight: 600; font-size: 14px;
+/* Forbindelsen i bjælken: kun en farvet prik og diskret tekst (ingen pille). */
+#topbjaelke QLabel#lagringOnline, #topbjaelke QLabel#lagringForbinder {
+    background: transparent; color: @SIDEBAR_TEKST; font-weight: 600; padding: 0;
 }
-QPushButton[nav="true"]:hover { background: @SIDEBAR_HOVER; color: white; }
-QPushButton[nav="true"]:checked { background: @PRIMARY; color: white; }
-#brugerOmraade { background: @SIDEBAR_HOVER; border-radius: 10px; }
-QToolButton#sidebarIkon {
-    background: transparent; border: none; border-radius: 8px; padding: 6px;
-    color: @SIDEBAR_TEKST; font-size: 12px; font-weight: 600;
+#topbjaelke QLabel#lagringOnline { color: @GROEN; }
+#topbjaelke QLabel#lagringOffline { padding: 4px 8px; }
+#topBruger { color: @SIDEBAR_TEKST_STAERK; font-size: 12px; font-weight: 700; }
+#topRolle { color: @SIDEBAR_TEKST; font-size: 11px; }
+QPushButton[topnav="true"] {
+    padding: 0 14px; border: none; border-radius: 0; color: @SIDEBAR_TEKST;
+    background: transparent; font-weight: 600; font-size: 14px;
+    border-top: 3px solid transparent; border-bottom: 3px solid transparent;
 }
-QToolButton#sidebarIkon:hover { background: @SIDEBAR; color: white; }
-QToolButton#sidebarIkon:checked { background: @PRIMARY; color: white; }
-#omraadeFaner { background: @BG; }
+QPushButton[topnav="true"]:hover { color: white; }
+QPushButton[topnav="true"]:checked { color: white; border-bottom: 3px solid @ACCENT; }
+QToolButton#topIkon {
+    background: transparent; border: none; border-radius: 6px; padding: 7px;
+}
+QToolButton#topIkon:hover { background: @SIDEBAR_HOVER; }
+QToolButton#topIkon:checked { background: @SIDEBAR_HOVER; border-bottom: 2px solid @ACCENT; }
+
+/* ---------- Tællelinjen over en tabel (antal + det, der kræver handling) ---------- */
+#antalTekst { color: @MUTED; font-size: 12px; font-weight: 600; }
+QPushButton[opmaerksom="true"] {
+    background: transparent; border: none; border-radius: 4px; padding: 3px 8px;
+    color: @DANGER_TEKST; font-size: 12px; font-weight: 600;
+}
+QPushButton[opmaerksom="true"]:hover { background: @DANGER_BG; }
+QPushButton[opmaerksom="true"]:checked { background: @DANGER_BG; border: 1px solid @DANGER_BORDER; }
 
 /* ---------- Sidehoveder og kort ---------- */
-#pageTitle { font-size: 26px; font-weight: 700; color: @TEXT; }
+#pageTitle { font-size: 22px; font-weight: 700; color: @TEXT; }
 #pageSub { color: @MUTED; font-size: 13px; }
-#card { background: @SURFACE; border: 1px solid @BORDER; border-radius: 14px; }
+#card { background: @SURFACE; border: 1px solid @BORDER; border-radius: 8px; }
 #cardTitle { font-size: 15px; font-weight: 700; }
 #cardSub { color: @MUTED; font-size: 12px; }
 #statTitle { color: @MUTED; font-size: 12px; font-weight: 600; }
@@ -168,37 +182,33 @@ QProgressBar#fremdrift { background: @BORDER; border: none; border-radius: 3px; 
 QProgressBar#fremdrift::chunk { background: @GROEN; border-radius: 3px; }
 #advarsel {
     background: @DANGER_BG; color: @DANGER_TEKST; border: 1px solid @DANGER_BORDER;
-    border-radius: 9px; padding: 8px 10px; font-size: 12px;
+    border-radius: 6px; padding: 8px 10px; font-size: 12px;
 }
 #info {
-    background: @PRIMARY_SOFT; color: @PRIMARY_TEKST; border-radius: 9px;
+    background: @PRIMARY_SOFT; color: @PRIMARY_TEKST; border-radius: 6px;
     padding: 8px 10px; font-size: 12px;
 }
-#forhaandsvisning { background: @SURFACE; border: 1px solid @BORDER; border-radius: 9px; }
+#forhaandsvisning { background: @SURFACE; border: 1px solid @BORDER; border-radius: 6px; }
 #streg { background: @BORDER; max-height: 1px; border: none; }
-#loginKort { background: @SURFACE; border: 1px solid @BORDER; border-radius: 18px; }
+#loginKort { background: @SURFACE; border: 1px solid @BORDER; border-radius: 10px; }
 #beta {
     background: @DANGER_BG; color: @DANGER_TEKST; border: 1px solid @DANGER_BORDER;
-    border-radius: 9px; padding: 10px 12px; font-size: 12px; font-weight: 600;
+    border-radius: 6px; padding: 10px 12px; font-size: 12px; font-weight: 600;
 }
 
 /* ---------- Faner: tydelige knapper med ramme og hover ---------- */
 QTabWidget::pane { border: none; background: transparent; }
 QTabWidget::tab-bar { left: 0; }
 QTabBar::tab {
-    background: @SURFACE; color: @MUTED; padding: 9px 18px; margin: 0 8px 6px 0;
-    border: 1px solid @BORDER; border-radius: 10px; font-weight: 600;
+    background: transparent; color: @MUTED; padding: 8px 2px; margin: 0 22px 8px 0;
+    border: none; border-bottom: 2px solid transparent; font-weight: 600; font-size: 14px;
 }
-QTabBar::tab:hover {
-    background: @HOVER; color: @TEXT; border: 1px solid @PRIMARY_HOVER;
-}
-QTabBar::tab:selected {
-    background: @PRIMARY; color: white; border: 1px solid @PRIMARY_HOVER;
-}
+QTabBar::tab:hover { color: @TEXT; }
+QTabBar::tab:selected { color: @TEXT; border-bottom: 2px solid @ACCENT; }
 
 /* ---------- Knapper ---------- */
 QPushButton {
-    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 9px;
+    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 6px;
     padding: 8px 16px; font-weight: 600; color: @TEXT;
 }
 QPushButton:hover { background: @HOVER; border-color: @BORDER_STRONG; }
@@ -218,7 +228,7 @@ QPushButton[variant="danger"] {
 }
 QPushButton[variant="danger"]:hover { background: @DANGER_HOVER; }
 QToolButton[variant="menu"] {
-    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 9px;
+    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 6px;
     padding: 8px 28px 8px 16px; font-weight: 600; color: @TEXT;
 }
 QToolButton[variant="menu"]:hover { background: @HOVER; border-color: @BORDER_STRONG; }
@@ -236,7 +246,7 @@ QMenu::separator { height: 1px; background: @BORDER; margin: 4px 8px; }
 
 /* ---------- Felter ---------- */
 QLineEdit, QDateEdit, QDateTimeEdit, QComboBox, QPlainTextEdit, QTextEdit, QSpinBox {
-    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 9px;
+    background: @SURFACE_2; border: 1px solid @BORDER; border-radius: 6px;
     padding: 8px 10px; selection-background-color: @PRIMARY;
     selection-color: white; color: @TEXT;
 }
@@ -285,11 +295,11 @@ QCalendarWidget QToolButton { background: transparent; color: @TEXT; border: non
 /* ---------- Tabeller og lister ---------- */
 QTableWidget {
     background: @SURFACE; border: none; gridline-color: transparent;
-    alternate-background-color: @SURFACE_2;
+    alternate-background-color: @SURFACE;
     selection-background-color: @PRIMARY_SOFT; selection-color: @PRIMARY_TEKST;
     outline: 0;
 }
-QTableWidget::item { padding: 4px 10px; border: none; }
+QTableWidget::item { padding: 4px 10px; border: none; border-bottom: 1px solid @BORDER; }
 /* Indstillinger → Opdateringer: feltet, man trækker installeren ind i. */
 QFrame#slipfelt {
     background: @SURFACE_2; border: 2px dashed @BORDER_STRONG; border-radius: 12px;
@@ -301,11 +311,11 @@ QTableWidget QComboBox, QTableWidget QLineEdit {
     padding: 3px 8px; border-radius: 6px; margin: 2px 3px;
 }
 QHeaderView::section {
-    background: @SURFACE; color: @MUTED; border: none;
+    background: @SURFACE_2; color: @MUTED; border: none;
     border-bottom: 1px solid @BORDER; padding: 10px; font-weight: 700;
     font-size: 12px;
 }
-QTableCornerButton::section { background: @SURFACE; border: none; }
+QTableCornerButton::section { background: @SURFACE_2; border: none; }
 QListWidget { background: transparent; border: none; outline: 0; }
 QListWidget::item { border-bottom: 1px solid @BORDER; }
 QListWidget::item:hover, QListWidget::item:selected { background: transparent; }
@@ -343,7 +353,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
     padding: 4px 8px; font-size: 11px; font-weight: 700;
 }
 #tomTekst { color: @MUTED; padding: 44px 0; }
-#loginTitel { color: @TEXT; font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+#loginTitel { color: @TEXT; font-size: 26px; font-weight: 700; letter-spacing: 0.5px; }
 #raekkeTitel { font-weight: 600; }
 #raekkeUnder { color: @MUTED; font-size: 12px; }
 #laastOpgave { color: @DIM; font-size: 12px; font-style: italic; }

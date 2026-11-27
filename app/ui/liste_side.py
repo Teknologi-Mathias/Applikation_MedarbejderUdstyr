@@ -48,48 +48,70 @@ class ListeSide(QWidget):
     celle_klik = Signal(str, str, object)
 
     def __init__(self, titel, undertitel, kolonner, knapper=(), handlinger=(),
-                 filtre=(), sorter_efter=2, parent=None, soegning: Optional[Callable] = None):
-        """soegning: post -> ekstra tekst, der søges i (ud over cellerne)."""
+                 filtre=(), sorter_efter=2, parent=None, soegning: Optional[Callable] = None,
+                 enhed: tuple = ("post", "poster")):
+        """soegning: post -> ekstra tekst, der søges i (ud over cellerne).
+
+        titel "": ingen sideoverskrift (fanen i topbjælken navngiver siden); undertitlen vises
+        så som en lille hjælpetekst. ekstra_filter (post -> bool) sættes af siden selv, fx når
+        en markering i tællelinjen er valgt. enhed: (ental, flertal) til tællelinjen.
+
+        Opbygning: værktøjslinje (søgning, filtre … knapper), tællelinje ("7 telefoner" og evt.
+        sidens egne markeringer … Handling) og tabellen."""
         super().__init__(parent)
         self.kolonner = list(kolonner)
         self.filtre = list(filtre)
         self.soegning = soegning
+        self.ekstra_filter: Optional[Callable] = None
+        self.enhed = enhed
         self._poster = []
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 28)
-        layout.setSpacing(16)
+        layout.setContentsMargins(28, 20, 28, 24)
+        layout.setSpacing(14)
 
-        hoved, _ = lav_sidehoved(titel, undertitel)
-        layout.addLayout(hoved)
+        if titel:
+            hoved, _ = lav_sidehoved(titel, undertitel)
+            layout.addLayout(hoved)
+        elif undertitel:
+            hjaelp = QLabel(undertitel)
+            hjaelp.setObjectName("hjaelpTekst")
+            hjaelp.setWordWrap(True)
+            layout.addWidget(hjaelp)
 
         vaerktoej = QHBoxLayout()
         vaerktoej.setSpacing(10)
         self.soegefelt = QLineEdit()
         self.soegefelt.setPlaceholderText("Søg på navn, lønnr., status, opgave, ansvarlig…")
         self.soegefelt.setClearButtonEnabled(True)
-        self.soegefelt.setMinimumWidth(300)
+        self.soegefelt.setMinimumWidth(220)
+        self.soegefelt.setMaximumWidth(340)
         self.soegefelt.textChanged.connect(self.anvend_filter)
-        vaerktoej.addWidget(self.soegefelt)
+        vaerktoej.addWidget(self.soegefelt, 1)
+        self.filter_felter = []
+        for filtervalg in self.filtre:
+            felt = QComboBox()
+            felt.setMinimumWidth(160)
+            felt.currentIndexChanged.connect(self.anvend_filter)
+            self.filter_felter.append(felt)
+            vaerktoej.addWidget(felt)
         vaerktoej.addStretch()
         self._vaerktoej = vaerktoej
         for knap in knapper:
             self.tilfoej_knap(knap)
         layout.addLayout(vaerktoej)
 
-        # Anden række: filtre til venstre, Handling-menu til højre.
-        self._anden_raekke = QHBoxLayout()
-        self.filter_felter = []
-        for filtervalg in self.filtre:
-            felt = QComboBox()
-            felt.setMinimumWidth(170)
-            felt.currentIndexChanged.connect(self.anvend_filter)
-            self.filter_felter.append(felt)
-            self._anden_raekke.addWidget(felt)
-        self._anden_raekke.addStretch()
+        # Tællelinjen lige over tabellen: antal (og sidens markeringer) … Handling til højre.
+        self.taellelinje = QHBoxLayout()
+        self.taellelinje.setSpacing(6)
+        self.antal_label = QLabel("")
+        self.antal_label.setObjectName("antalTekst")
+        self.taellelinje.addWidget(self.antal_label)
+        self._markeringer_index = 1          # sidens markeringer indsættes efter antallet
+        self.taellelinje.addStretch()
         for widget in handlinger:
             self.tilfoej_handling(widget)
-        layout.addLayout(self._anden_raekke)
+        layout.addLayout(self.taellelinje)
 
         # Bekræftelse efter fx oprettelse (forsvinder af sig selv).
         self.besked = QLabel("")
@@ -103,7 +125,7 @@ class ListeSide(QWidget):
 
         kort = lav_kort(skygge=False)
         kort_layout = QVBoxLayout(kort)
-        kort_layout.setContentsMargins(8, 8, 8, 8)
+        kort_layout.setContentsMargins(1, 1, 1, 1)
         self.tabel = self._opret_tabel(sorter_efter)
         kort_layout.addWidget(self.tabel)
         layout.addWidget(kort, 1)
@@ -113,8 +135,13 @@ class ListeSide(QWidget):
         self._vaerktoej.addWidget(knap)
 
     def tilfoej_handling(self, widget):
-        """Widget (fx Handling-menuen) i rækken under søgefeltet, højrestillet."""
-        self._anden_raekke.addWidget(widget)
+        """Widget (fx Handling-menuen) til højre i tællelinjen over tabellen."""
+        self.taellelinje.addWidget(widget)
+
+    def tilfoej_markering(self, widget):
+        """Widget til venstre i tællelinjen, efter antallet (fx "1 ikke set i 24 t")."""
+        self.taellelinje.insertWidget(self._markeringer_index, widget)
+        self._markeringer_index += 1
 
     def _opret_tabel(self, sorter_efter):
         tabel = QTableWidget()
@@ -200,6 +227,7 @@ class ListeSide(QWidget):
         """Tømmer tabellen uden at hente noget (fx ved log ud)."""
         self._poster = []
         self.tabel.setRowCount(0)
+        self._vis_antal()
 
     @staticmethod
     def _celle(post, kolonne: Kolonne):
@@ -227,6 +255,8 @@ class ListeSide(QWidget):
         for row in range(self.tabel.rowCount()):
             post = poster.get(self.tabel.item(row, 0).data(ID_ROLE))
             skjul = any(vaerdi and filtervalg.vaerdi(post) != vaerdi for filtervalg, vaerdi in valgte)
+            if not skjul and self.ekstra_filter is not None and post is not None:
+                skjul = not self.ekstra_filter(post)
             if not skjul and soegetekst:
                 tekster = " ".join(
                     f"{self.tabel.item(row, k).text()} {self.tabel.item(row, k).toolTip()}"
@@ -236,6 +266,15 @@ class ListeSide(QWidget):
                     tekster += " " + str(self.soegning(post) or "").lower()
                 skjul = soegetekst not in tekster
             self.tabel.setRowHidden(row, skjul)
+        self._vis_antal()
+
+    def _vis_antal(self) -> None:
+        alle = self.tabel.rowCount()
+        synlige = sum(not self.tabel.isRowHidden(r) for r in range(alle))
+        ental, flertal = self.enhed
+        navn = ental if alle == 1 else flertal
+        self.antal_label.setText(f"{alle} {navn}" if synlige == alle
+                                 else f"Viser {synlige} af {alle} {navn}")
 
     def vis_besked(self, tekst: str, sekunder: int = 20) -> None:
         self.besked.setText(tekst)

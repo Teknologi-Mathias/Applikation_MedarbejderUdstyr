@@ -6,7 +6,7 @@ sig selv – alt herunder er bevidste, manuelle handlinger.
 
 | Del | Hvor |
 |---|---|
-| SQL-migreringer | `app/infrastructure/database/migrations/001`–`028` |
+| SQL-migreringer | `app/infrastructure/database/migrations/001`–`029` |
 | Backup + gendannelsestest | `scripts/backup_supabase.ps1` (afsnit 13) |
 | Edge Functions | `supabase/functions/admin-create-user`, `admin-manage-user` |
 | Klientkonfiguration | `%APPDATA%\IN-BASE\.env` på hver pc |
@@ -144,10 +144,15 @@ i denne rækkefølge, og tjek at hver giver "Success":
     stopper selv, hvis en aktiv bruger har meldt en 1.x-version inden for 30 dage.
     Telefoner, brugere og central opdatering røres ikke.
 
+29. `029_mdm_app_pakker.sql` – installér en app (fx FL-UPDATE) på én telefon ad gangen
+    (Telefoner → Handling → Installér FL-UPDATE…). Kun den telefon, der er bedt om det, får
+    "pakke" i svaret på sit tjek; styrings-app 8.4 og ældre ignorerer den – kan køres med det
+    samme. Kræver styrings-app 8.5 på telefonen for at virke.
+
 Kør aldrig filerne igen på en database, hvor de allerede er anvendt (bortset
-fra 004, 015, 016, 017, 018 og 019). Fremtidige ændringer kommer som nye filer `029_...`,
+fra 004, 015, 016, 017, 018 og 019). Fremtidige ændringer kommer som nye filer `030_...`,
 og **hver ny migrering slutter med**
-`insert into public.schema_migrations (version, name) values (29, '029_...') on conflict do nothing;`.
+`insert into public.schema_migrations (version, name) values (30, '030_...') on conflict do nothing;`.
 Afhænger klienten af migreringen, hæves `KRAEVET_SKEMA` i `app/__init__.py` (se
 docs/RELEASE.md, "Central opdatering"). Tag en backup før hver migrering (afsnit 13).
 

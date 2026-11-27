@@ -49,7 +49,7 @@ class HovedvindueTest(TjenesteTest):
         vindue = MainWindow(self.t)
         try:
             vindue.efter_log_paa()
-            self.assertTrue(vindue.sidebar.knapper["telefoner"].text().endswith(LAAS))
+            self.assertTrue(vindue.topbjaelke.knapper["telefoner"].text().endswith(LAAS))
             self.assertIs(vindue.stak.currentWidget(), vindue.indstillinger,
                           "uden Telefoner åbnes Indstillinger")
             vindue.vis_side("telefoner_arkiv")

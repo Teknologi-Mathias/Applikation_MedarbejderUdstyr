@@ -1,6 +1,7 @@
 # IN-BASE – arkitektur
 
-IN-BASE er en slank MDM-app: Telefoner (klargøring, overblik, Find telefon, Lås op,
+IN-STORE MDM (tidligere IN-BASE; teknisk hedder exe, installer og mapper stadig IN-BASE,
+så den centrale opdatering virker) er en slank MDM-app: Telefoner (klargøring, overblik, Find telefon, Lås op,
 automatisk opdatering af styrings-appen) plus administration (brugere, moduladgang,
 central opdatering). Den fulde app med onboarding, offboarding, kalender, arbejdsoverblik
 og Ønsker & Udvikling er arkiveret i git (tag `v1.0.6-fuld`, gren `arkiv/fuld-app`).
@@ -47,8 +48,9 @@ Regler:
 | Telefoner (sider og dialoger) | `app/ui/mdm_side.py`, `app/ui/mdm_dialoger.py` |
 | QR-kode og klargøringsserver | `app/infrastructure/mdm/` |
 | Styrings-appen på telefonen | `android/app/src/main/java/dk/instore/inbase/klargoering/` |
-| Navigation (områder, faner, tandhjul) | `app/ui/hovedvindue.py` (`OMRAADER`), `app/ui/sidebar.py` |
+| Navigation (faner, tandhjul, forbindelse) | `app/ui/hovedvindue.py` (`SIDER`), `app/ui/topbjaelke.py` |
 | Generisk tabelside (søgning, filtre) | `app/ui/liste_side.py` |
+| Overblik (nøgletal, "Senest set", forældet app) | `app/domain/mdm_enhed.py` (`overblik`), `app/ui/mdm_side.py` (`Noegletal`) |
 | Moduladgang | `app/domain/adgang.py` |
 | Login og adgangskoder | `app/services/auth_service.py` (`SupabaseAuthService`) |
 | Brugernavnsregler | `app/domain/bruger.py` |
@@ -70,8 +72,8 @@ Regler:
    `repositories/base.py`; servicen bygges i `bootstrap.py` og lægges på `Tjenester`.
 2. Modulnavnet i `app/domain/adgang.py` (`MODULER`) og i check-betingelsen på
    `user_profiles.module_access` (migrering 010/020) + RLS med `inbase_has_module(...)`.
-3. Et område i `OMRAADER` i `app/ui/hovedvindue.py` – siden skal have `opdater()`
-   (hentes, når den vises) og evt. `ryd()` (ved log ud).
+3. Modulets sider i `SIDER` i `app/ui/hovedvindue.py` (bliver faner i topbjælken) – siden
+   skal have `opdater()` (hentes, når den vises) og evt. `ryd()` (ved log ud).
 
 ## Login, session og adgang
 

@@ -4,6 +4,7 @@ Repositories i hukommelsen gør det samme som Supabase-RPC'erne, men uden
 databasens adgangskontrol (rettigheder kontrolleres kun af services). Den rigtige
 database testes i tests/test_supabase_lokal.py.
 """
+import hashlib
 import shutil
 import tempfile
 import unittest
@@ -116,6 +117,7 @@ class FalskMdmRepository:
     def __init__(self):
         self.enheder: dict[str, dict] = {}
         self.app: dict = {}
+        self.pakker: dict[str, dict] = {}
 
     def hent_alle(self) -> list[MdmEnhed]:
         return [MdmEnhed.fra_dict(dict(e)) for e in self.enheder.values()]
@@ -149,6 +151,23 @@ class FalskMdmRepository:
 
     def app_info(self) -> dict:
         return dict(self.app)
+
+    def pakker_info(self) -> list[dict]:
+        return [dict(p) for _, p in sorted(self.pakker.items())]
+
+    def gem_pakke(self, pakke: str, version_code: int, version_name: str,
+                  apk: bytes) -> list[dict]:
+        self.pakker[pakke] = {"pakke": pakke, "version_kode": version_code,
+                              "version": version_name, "stoerrelse": len(apk),
+                              "sha256": hashlib.sha256(apk).hexdigest(), "udgivet": nu(),
+                              "udgivet_af": session.brugernavn()}
+        return self.pakker_info()
+
+    def anmod_pakke(self, enhed_id: str, pakke: Optional[str]) -> None:
+        if pakke is not None and pakke not in self.pakker:
+            raise ValideringsFejl(f"Appen {pakke} ligger ikke i Supabase.")
+        self.enheder[enhed_id].update(pakke_anmodet=pakke or "",
+                                      pakke_anmodet_tid=nu() if pakke else "")
 
     def udgiv_app(self, version_code: int, version_name: str, apk: bytes) -> dict:
         self.app = {"version_kode": version_code, "version": version_name,

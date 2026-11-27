@@ -169,6 +169,10 @@ MDM_FELTER = (
     ("laas_op_klar", "unlock_ready", BOOL),
     ("laas_op_svar", "unlock_result", SVAR),
     ("app_version", "app_version", TEKST),
+    ("pakke_anmodet", "package_requested", TEKST),
+    ("pakke_anmodet_tid", "package_requested_at", TIDSPUNKT),
+    ("pakke_svar", "package_result", SVAR),
+    ("pakker", "packages", (lambda v: dict(v or {}), lambda v: dict(v or {}))),
     ("oprettet_af", "created_by_username", TEKST),
     ("oprettet", "created_at", TIDSPUNKT),
     ("opdateret", "updated_at", TIDSPUNKT),
@@ -189,6 +193,17 @@ def mdm_app_fra_rpc(data) -> dict:
             "stoerrelse": int(data.get("size_bytes") or 0),
             "udgivet": fra_tidspunkt(data.get("published_at")),
             "udgivet_af": data.get("published_by") or ""}
+
+
+def mdm_pakker_fra_rpc(data) -> list[dict]:
+    """Apps i Supabase (migrering 029) -> [{"pakke", "version_kode", "version", "sha256", …}]."""
+    if not isinstance(data, list):
+        return []
+    return [{"pakke": d.get("package") or "", "version_kode": int(d.get("version_code") or 0),
+             "version": d.get("version_name") or "", "sha256": d.get("sha256") or "",
+             "stoerrelse": int(d.get("size_bytes") or 0),
+             "udgivet": fra_tidspunkt(d.get("published_at")),
+             "udgivet_af": d.get("published_by") or ""} for d in data if isinstance(d, dict)]
 
 
 def mdm_til_rpc(felter: dict) -> dict:

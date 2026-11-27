@@ -26,13 +26,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import session
+from app import APP_NAVN, session
 from app.domain import adgang
 from app.domain.opdatering import PILOT, STABIL
 from app.repositories.fejl import DataFejl, ValideringsFejl
 from app.services.auth_service import ROLLE_ADMIN, ROLLE_BRUGER, ROLLER
 from app.ui.fejl import FEJL, udfoer
 from app.ui.hjaelpere import lav_info, lav_knap, lav_kort, lav_sidehoved, med_info, vis_dato
+
 
 class KodeDialog(QDialog):
     """Opret bruger (ny=True) eller skift adgangskode for en eksisterende bruger."""
@@ -176,7 +177,7 @@ class BrugerSide(QWidget):
 
         hoved, _ = lav_sidehoved(
             "Brugerkartotek",
-            "Brugere med adgang til IN-BASE og deres rolle. Kun administratorer ser denne side.",
+            f"Brugere med adgang til {APP_NAVN} og deres rolle. Kun administratorer ser denne side.",
         )
         layout.addLayout(hoved)
 
@@ -186,7 +187,7 @@ class BrugerSide(QWidget):
         rolle = lav_knap("Skift rolle")
         moduler = lav_knap("Moduladgang…", tooltip="Hvilke moduler brugeren må se")
         pilot = lav_knap("Pilotkanal til/fra",
-                         tooltip="Pilotbrugere får nye versioner af IN-BASE først")
+                         tooltip=f"Pilotbrugere får nye versioner af {APP_NAVN} først")
         self.aktiv_knap = lav_knap("Deaktivér / aktivér",
                                    tooltip="En deaktiveret bruger kan ikke logge på og har "
                                            "ingen adgang til data")
@@ -203,7 +204,7 @@ class BrugerSide(QWidget):
             knapper.addWidget(knap)
         knapper.addWidget(lav_info(
             "Moduladgang: hvilke moduler brugeren må se (fx Telefoner). "
-            "Pilotkanal: brugeren får nye versioner af IN-BASE før alle andre. "
+            f"Pilotkanal: brugeren får nye versioner af {APP_NAVN} før alle andre. "
             "Deaktivér: brugeren kan ikke logge på, men alt bevares og kan aktiveres igen. "
             "Slet: fjerner brugeren permanent – brug hellere Deaktivér."))
         layout.addLayout(knapper)
@@ -308,7 +309,7 @@ class BrugerSide(QWidget):
         if brugernavn is None:
             return
         ny = STABIL if self._brugere.get(brugernavn, {}).get("kanal") == PILOT else PILOT
-        tekst = (f"Skal {brugernavn} have nye versioner af IN-BASE først (pilotkanal)?\n\n"
+        tekst = (f"Skal {brugernavn} have nye versioner af {APP_NAVN} først (pilotkanal)?\n\n"
                  "Pilotbrugere afprøver en version, før den frigives til alle."
                  if ny == PILOT else f"Skal {brugernavn} tilbage på den stabile kanal?")
         if QMessageBox.question(self, "Opdateringskanal", tekst) != QMessageBox.StandardButton.Yes:

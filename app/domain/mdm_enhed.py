@@ -1,4 +1,4 @@
-"""Telefoner (MDM): driftstelefoner, der klargøres direkte fra IN-BASE.
+"""Telefoner (MDM): driftstelefoner, der klargøres direkte fra IN-STORE MDM (pc-appen).
 
 Telefonen identificeres ved sit enhedsnavn fra virksomhedens ERP (fx ISM589)
 – ikke ved en medarbejder. Tildeling til medarbejdere sker i ERP.
@@ -21,6 +21,7 @@ skal de også ændres dér.
 import hashlib
 import re
 from dataclasses import dataclass, field, fields
+from datetime import datetime, timedelta
 
 AFVENTER = "Afventer klargøring"
 KLARGJORT = "Klargjort"
@@ -70,6 +71,13 @@ class MdmEnhed:
     laas_op_klar: bool = False      # telefonens nulstillingsnøgle er aktiv (meldt af telefonen)
     laas_op_svar: dict = field(default_factory=dict)   # seneste svar: {ok, fejl, modtaget}
     app_version: str = ""           # styrings-appens version, meldt af telefonen (migrering 026)
+    # Installér en app på telefonen (fx FL-UPDATE, migrering 029): pakkenavn og tidspunkt for
+    # anmodningen ("" = ingen), seneste svar {pakke, ok, fejl, version, modtaget} og de
+    # installerede versioner, telefonen har meldt {pakkenavn: versionCode}.
+    pakke_anmodet: str = ""
+    pakke_anmodet_tid: str = ""
+    pakke_svar: dict = field(default_factory=dict)
+    pakker: dict = field(default_factory=dict)
     oprettet_af: str = ""
     id: str = ""
     oprettet: str = ""
@@ -123,3 +131,75 @@ def supportkode(nulstillingskode: str) -> str:
 def normaliser_navn(navn: str) -> str:
     """" ism589 " -> "ISM589"."""
     return str(navn or "").strip().upper()
+
+
+### ----- overblik (Telefoner-siden) -----------------------------------------
+
+# En klargjort telefon, der ikke har tjekket ind så længe, markeres (den tjekker ellers ind
+# hvert 15. minut med styrings-app 8.4 – også i dvale inden for få timer).
+IKKE_SET_TIMER = 24
+
+
+def _tid(tekst: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(tekst) if tekst else None
+    except ValueError:
+        return None
+
+
+def ikke_set(enhed: MdmEnhed, nu: datetime) -> bool:
+    """Klargjort, men ikke set i IKKE_SET_TIMER timer (eller aldrig)."""
+    if enhed.status != KLARGJORT:
+        return False
+    sidst = _tid(enhed.senest_set)
+    return sidst is None or nu - sidst > timedelta(hours=IKKE_SET_TIMER)
+
+
+def _version(tekst: str) -> tuple:
+    try:
+        return tuple(int(del_) for del_ in tekst.strip().split("."))
+    except ValueError:
+        return ()
+
+
+def foraeldet_app(enhed: MdmEnhed, nyeste: str) -> bool:
+    """Klargjort med en ældre styrings-app end nyeste (fx "8.4"). Telefoner, der ikke melder
+    en version (før 8.0), er altid forældede. Uden kendt nyeste version: aldrig."""
+    if enhed.status != KLARGJORT or not _version(nyeste):
+        return False
+    return _version(enhed.app_version) < _version(nyeste)
+
+
+def siden(tekst: str, nu: datetime) -> str:
+    """"2026-11-27T17:54:00" -> "for 6 min" / "for 3 t" / "for 2 dage" ("" uden tidspunkt)."""
+    tid = _tid(tekst)
+    if tid is None:
+        return ""
+    minutter = max(0, int((nu - tid).total_seconds() // 60))
+    if minutter < 1:
+        return "lige nu"
+    if minutter < 60:
+        return f"for {minutter} min"
+    if minutter < 48 * 60:
+        return f"for {minutter // 60} t"
+    return f"for {minutter // (24 * 60)} dage"
+
+
+@dataclass(frozen=True)
+class Overblik:
+    i_alt: int
+    klargjort: int
+    afventer: int
+    ikke_set: int
+    foraeldet: int
+
+
+def overblik(enheder: list, nu: datetime, nyeste: str) -> Overblik:
+    """Tallene øverst på Telefoner-siden (enheder: telefonerne i listen, ikke Arkiv)."""
+    return Overblik(
+        i_alt=len(enheder),
+        klargjort=sum(e.status == KLARGJORT for e in enheder),
+        afventer=sum(e.status == AFVENTER for e in enheder),
+        ikke_set=sum(ikke_set(e, nu) for e in enheder),
+        foraeldet=sum(foraeldet_app(e, nyeste) for e in enheder),
+    )

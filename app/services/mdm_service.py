@@ -18,6 +18,7 @@ bevares, og telefonen kan gendannes. Alle telefoner og deres koder kan eksporter
 til en CSV-fil, der kan ligge offline.
 """
 import csv
+import hashlib
 import json
 import logging
 import re
@@ -30,9 +31,10 @@ from typing import Callable, Optional
 
 from app.domain import adgang
 from app.domain import mdm_enhed as md
-from app.domain.tid import nu
 from app.domain.mdm_enhed import MdmEnhed
+from app.domain.tid import nu
 from app.infrastructure import stier
+from app.infrastructure.mdm.apk_info import ApkInfo, apk_info
 from app.infrastructure.mdm.qr import apk_kontrolsum, byg_qr_payload
 from app.repositories.base import MdmRepository
 from app.repositories.fejl import ValideringsFejl
@@ -42,6 +44,8 @@ log = logging.getLogger(__name__)
 INGEN_ADGANG = "Du har ikke adgang til Telefoner. Kontakt en administrator."
 APK = stier.ASSETS_MAPPE / "mdm" / "inbase-klargoering.apk"
 APP_VERSION = APK.with_suffix(".json")   # Gradles output-metadata.json (byggescriptet)
+FL_UPDATE_APK = APK.with_name("FL-Update.apk")   # kan installeres på én telefon (migrering 029)
+STYRINGS_APP = "dk.instore.inbase.klargoering"
 # Standardværdier i klargøringsvinduet. Wi-Fi og baggrund forudfyldes altid med dem
 # (kan ændres pr. klargøring); de øvrige felter huskes på denne pc.
 STANDARD = {
@@ -328,6 +332,38 @@ class MdmService:
         info = self.repo.udgiv_app(version["version_kode"], version["version"], APK.read_bytes())
         log.info("Styrings-app %s udgivet til telefonerne", version["version"])
         return info
+
+    ### ----- installér FL-UPDATE på én telefon (migrering 029) --------------
+
+    def fl_update_paa_pc(self) -> ApkInfo | None:
+        """FL-UPDATE i assets/mdm (pakkenavn og version) – None, hvis filen mangler."""
+        return apk_info(FL_UPDATE_APK) if FL_UPDATE_APK.is_file() else None
+
+    def installer_fl_update(self, enhed: MdmEnhed, sti: Path = FL_UPDATE_APK) -> MdmEnhed:
+        """Beder telefonen om at installere FL-UPDATE fra assets/mdm. Filen lægges kun i Supabase,
+        hvis den ikke allerede ligger der i samme udgave. Telefonen (styrings-app 8.5+) svarer ved
+        sit næste tjek; har den samme eller en nyere version, installeres intet."""
+        self._kraev_admin()
+        if not enhed.nulstillingskode:
+            raise ValideringsFejl(f"{enhed.navn} er ikke klargjort og kan ikke få apps herfra.")
+        if not Path(sti).is_file():
+            raise ValideringsFejl(f"{Path(sti).name} findes ikke i assets/mdm.")
+        info = apk_info(sti)
+        if info.pakke == STYRINGS_APP:
+            raise ValideringsFejl("Styrings-appen udgives med \"Opdater telefoner\".")
+        data = Path(sti).read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        if not any(p["pakke"] == info.pakke and p["sha256"] == sha for p in self.repo.pakker_info()):
+            self.repo.gem_pakke(info.pakke, info.version_kode, info.version, data)
+            log.info("App %s %s lagt i Supabase", info.pakke, info.version)
+        self.repo.anmod_pakke(enhed.id, info.pakke)
+        log.info("Telefon %s: installation af %s %s anmodet", enhed.navn, info.pakke, info.version)
+        return MdmEnhed.fra_dict({**enhed.til_dict(), "pakke_anmodet": info.pakke,
+                                  "pakke_anmodet_tid": nu()})
+
+    def annuller_pakke(self, enhed: MdmEnhed) -> None:
+        self._kraev_admin()
+        self.repo.anmod_pakke(enhed.id, None)
 
     def reservekode(self) -> str:
         """Kode til telefoner klargjort uden egen nulstillingskode (styrings-app v1)."""
