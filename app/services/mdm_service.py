@@ -11,7 +11,8 @@ RLS i migrering 010; her gives blot en pæn besked først.
 Find telefon (migrering 024): telefonen kan ikke kaldes udefra, så IN-BASE gemmer en
 anmodning, som telefonen ser ved sit næste tjek, og den svarer med én position. Lås skærmlåsen
 op (migrering 025) går samme vej. Nye versioner af styrings-appen udgives til Supabase
-(migrering 026), og telefonerne henter dem selv.
+(migrering 026), og telefonerne henter dem selv – evt. først kun til udvalgte telefoner
+(pilot, migrering 030).
 
 Telefoner, der fjernes fra listen, arkiveres (migrering 013) – nulstillingskoden
 bevares, og telefonen kan gendannes. Alle telefoner og deres koder kan eksporteres
@@ -332,6 +333,37 @@ class MdmService:
         info = self.repo.udgiv_app(version["version_kode"], version["version"], APK.read_bytes())
         log.info("Styrings-app %s udgivet til telefonerne", version["version"])
         return info
+
+    ### ----- pilot: styrings-appen til udvalgte telefoner (migrering 030) ----
+
+    def pilot_info(self) -> dict:
+        """Pilotudgivelsen ({} = ingen): som app_udgivet() + "enheder" (telefonernes id'er)."""
+        self._kraev_admin()
+        return self.repo.pilot_info()
+
+    def udgiv_pilot(self, enhed_ids: list[str]) -> dict:
+        """Udgiver styrings-appen fra assets/mdm kun til de valgte telefoner (erstatter en
+        tidligere pilot). De henter den som ved Udgiv til alle; de andre mærker intet."""
+        self._kraev_admin()
+        if not enhed_ids:
+            raise ValideringsFejl("Vælg mindst én telefon.")
+        mangler = self.klargoering_mangler()
+        if mangler:
+            raise ValideringsFejl(mangler)
+        version = self.app_paa_pc()
+        if not version:
+            raise ValideringsFejl(f"Versionen af styrings-appen kendes ikke ({APP_VERSION} mangler). "
+                                  "Byg den med scripts\\byg_klargoering_apk.ps1.")
+        info = self.repo.udgiv_pilot(version["version_kode"], version["version"], APK.read_bytes(),
+                                     list(enhed_ids))
+        log.info("Styrings-app %s udgivet som pilot til %d telefon(er)", version["version"],
+                 len(enhed_ids))
+        return info
+
+    def stop_pilot(self) -> None:
+        self._kraev_admin()
+        self.repo.stop_pilot()
+        log.info("Pilotudgivelsen af styrings-appen er stoppet")
 
     ### ----- installér FL-UPDATE på én telefon (migrering 029) --------------
 

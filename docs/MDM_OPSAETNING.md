@@ -55,6 +55,7 @@ klargøringen. Alternativt kan du angive et https-link. APK'en ændres ikke.
    7. `app/infrastructure/database/migrations/026_mdm_app_opdatering.sql` (automatisk opdatering)
    8. `app/infrastructure/database/migrations/027_mdm_tjek_hvert_kvarter.sql` ("Senest set" hvert 10. minut)
    9. `app/infrastructure/database/migrations/029_mdm_app_pakker.sql` (installér FL-UPDATE på én telefon)
+   10. `app/infrastructure/database/migrations/030_mdm_app_pilot.sql` (pilot: ny styrings-app til udvalgte telefoner)
 
    007 skal være kørt først, og det er den allerede.
 2. Styrings-appen ligger færdigbygget i `assets/mdm/inbase-klargoering.apk` og følger med
@@ -159,14 +160,16 @@ når telefonen genstarter.
 
 **Opdater styrings-appen – automatisk (telefoner med 8.0 eller nyere).** Kræver migrering 026.
 1. En administrator bygger den nye version (se "Byg styrings-appen"). Afprøv den på én
-   testtelefon (manuelt, herunder).
+   eller flere testtelefoner: **Opdater telefoner… → Udgiv 8.x til udvalgte telefoner…**
+   (pilot, kræver migrering 030). Kun de valgte telefoner henter den – på samme måde som
+   herunder. **Stop pilot** fjerner den igen (installerede telefoner beholder den).
 2. IN-BASE → Telefoner → **Opdater telefoner…** → **Udgiv 8.x til alle telefoner**.
 3. Hver telefon ser den nye version ved sit næste tjek: når den låses op, sættes i laderen,
    eller senest inden for ca. 15 minutter (en time for 8.3 og ældre). Den henter appen (ca. 2 MB, over Wi-Fi eller mobildata),
    tjekker kontrolsummen og installerer den selv. Der skal ingen kode eller pc i nærheden.
    Android installerer kun en app, der er signeret med jeres nøgle.
 4. Kolonnen **App** på Telefoner og vinduet **Opdater telefoner** viser, hvor mange der er
-   opdateret.
+   opdateret. En pilot med samme eller ældre version stopper af sig selv.
 
 Trafik: ca. 2 MB pr. telefon pr. udgivelse, dvs. ca. 200 MB for 100 telefoner. Udgiv derfor
 samlet, ikke hver build. Mislykkes en installation, prøver telefonen samme version igen efter

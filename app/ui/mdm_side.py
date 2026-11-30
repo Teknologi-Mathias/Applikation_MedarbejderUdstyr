@@ -5,11 +5,14 @@ Kun for brugere med modulet Telefoner (og administratorer). Siderne henter fra S
 åbnes eller efter en handling – aldrig i baggrunden. Hvert minut regnes "Senest set" og
 markeringerne om ud fra det hentede (tik) – uden netværk. Telefoner, der fjernes fra listen,
 flyttes til Arkiv (ikke slettet), så nulstillingskoden mm. bevares.
+
+Den valgte telefon vises i et panel til højre (app/ui/mdm_panel.py) med oplysninger, koder og
+handlinger. Koderne vises i KodeDialog (store cifre, Kopiér, trin for trin).
 """
 from datetime import date, datetime
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QMenu, QMessageBox, QPushButton, QToolButton
+from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPushButton
 
 from app import APP_NAVN
 from app.domain import mdm_enhed as md
@@ -19,31 +22,25 @@ from app.ui.liste_side import Filtervalg, Kolonne, ListeSide
 from app.ui.mdm_dialoger import (
     FindTelefonDialog,
     KlargoeringDialog,
+    KodeDialog,
     LaasOpDialog,
     OpdateringDialog,
     PakkeDialog,
     TelefonDialog,
     vis_tid,
 )
+from app.ui.mdm_panel import Handling, Oplysning, TelefonPanel
 from app.ui.theme import TONER, status_stil
 
 IKKE_SET, FORAELDET = "ikke_set", "foraeldet"
+# Den hemmelige kode i Telefon-appen (åbner telefonens administrator-menu).
+HEMMELIG_KODE = "*#*#46227#*#*"
 
 
 def _advarsel() -> dict:
     """Rød prik og rød tekst i tabellen (fx "ikke set i 24 t"). Hentes ved hvert kald, så den
     følger temaet."""
     return {**TONER["roed"], "fremhaev": True}
-
-
-def _handlingsknap(menu: QMenu) -> QToolButton:
-    knap = QToolButton()
-    knap.setText("Handling")
-    knap.setProperty("variant", "menu")
-    knap.setCursor(Qt.CursorShape.PointingHandCursor)
-    knap.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-    knap.setMenu(menu)
-    return knap
 
 
 class _MdmListeSide(ListeSide):
@@ -53,15 +50,14 @@ class _MdmListeSide(ListeSide):
         self._nyeste = ""        # styrings-appens nyeste version (på pc'en), fx "8.4"
         kolonner = [
             Kolonne("Enhedsnavn", 130, lambda e: e.navn, tooltip=lambda e: e.note),
-            Kolonne("Telefonnr.", 140, lambda e: e.telefonnummer),
-            Kolonne("Status", 160, lambda e: e.status, stil=lambda e: status_stil(e.status),
+            Kolonne("Telefonnr.", 130, lambda e: e.telefonnummer),
+            Kolonne("Status", 150, lambda e: e.status, stil=lambda e: status_stil(e.status),
                     sortering=lambda e: md.STATUSSER.index(e.status)
                     if e.status in md.STATUSSER else 99),
             Kolonne("Mail", 60, lambda e: "Ja" if e.mail else "",
                     tooltip=lambda e: "Firma-mail (IMAP) i Gmail" if e.mail else ""),
-            Kolonne("Model", 170, lambda e: e.visningsmodel),
-            Kolonne("Serienr.", 140, lambda e: e.serienummer, tooltip=lambda e: e.imei),
-            Kolonne("Android", 80, lambda e: e.android_version),
+            Kolonne("Model", 160, lambda e: e.visningsmodel,
+                    tooltip=lambda e: f"Android {e.android_version}" if e.android_version else ""),
             Kolonne("App", 70, lambda e: e.app_version,
                     stil=lambda e: _advarsel() if md.foraeldet_app(e, self._nyeste) else None,
                     tooltip=lambda e: "Styrings-appens version (meldt af telefonen)"
@@ -72,7 +68,7 @@ class _MdmListeSide(ListeSide):
         ]
         filtre = [Filtervalg("Status", lambda: list(md.STATUSSER), lambda e: e.status)]
         super().__init__(titel, undertitel, kolonner, filtre=filtre, sorter_efter=0,
-                         parent=parent, soegning=lambda e: f"{e.imei} {e.note}",
+                         parent=parent, soegning=lambda e: f"{e.imei} {e.serienummer} {e.android_version} {e.note}",
                          enhed=("telefon", "telefoner"))
         self.service = service
         self.soegefelt.setPlaceholderText("Søg på enhedsnavn, nummer, serienr., IMEI …")
@@ -85,23 +81,57 @@ class _MdmListeSide(ListeSide):
         self.layout().insertWidget(0, self.laast_label)
         self._admin_widgets = [self.soegefelt, self.tabel, *self.filter_felter]
         self.tabel.doubleClicked.connect(lambda _i: self._paa_valgt(self.dobbeltklik))
+        self.panel = None
+        self.valg_aendret.connect(self._opdater_panel)
 
     def _tilfoej_knapper(self, *knapper) -> None:
         for knap in knapper:
             self.tilfoej_knap(knap)
         self._admin_widgets.extend(knapper)
 
-    def _tilfoej_menu(self, punkter) -> None:
-        """punkter: [(tekst, funktion(enhed)), ...]; (None, None) giver en streg."""
-        menu = QMenu(self)
-        for tekst, funktion in punkter:
-            if tekst is None:
-                menu.addSeparator()
-            else:
-                menu.addAction(tekst, lambda f=funktion: self._paa_valgt(f))
-        knap = _handlingsknap(menu)
-        self.tilfoej_handling(knap)
-        self._admin_widgets.append(knap)
+    def _oplysninger(self) -> list:
+        """Panelets oplysninger (rækker uden værdi skjules)."""
+        def app(e):
+            if md.foraeldet_app(e, self._nyeste):
+                return f"{e.app_version or 'ukendt'} (nyeste er {self._nyeste})"
+            return e.app_version
+
+        return [
+            Oplysning("Telefonnr.", lambda e: e.telefonnummer),
+            Oplysning("Model", lambda e: e.visningsmodel),
+            Oplysning("Android", lambda e: e.android_version),
+            Oplysning("Serienr.", lambda e: e.serienummer),
+            Oplysning("IMEI", lambda e: e.imei),
+            Oplysning("Styrings-app", app),
+            Oplysning("Firma-mail", lambda e: "Ja" if e.mail else "Nej"),
+            Oplysning("Senest set", lambda e: md.siden(e.senest_set, datetime.now()),
+                      tooltip=lambda e: vis_tid(e.senest_set)),
+            Oplysning("Klargjort", lambda e: vis_tid(e.klargjort)),
+            Oplysning("Arkiveret", lambda e: vis_tid(e.arkiveret)),
+            Oplysning("Oprettet af", lambda e: e.oprettet_af),
+            Oplysning("Note", lambda e: e.note),
+        ]
+
+    def _lav_panel(self, koder, grupper, opmaerksomhed=None) -> None:
+        self.panel = TelefonPanel(self._oplysninger(), koder, grupper, opmaerksomhed)
+        self.tilfoej_sidepanel(self.panel)
+        self._admin_widgets.append(self.panel)
+
+    def _valgt_enhed(self):
+        enhed_id = self.valgt_id()
+        return next((e for e in self._poster if e.id == enhed_id), None)
+
+    def _opdater_panel(self) -> None:
+        if self.panel is not None:
+            self.panel.vis(self._valgt_enhed())
+
+    def anvend_filter(self):
+        super().anvend_filter()
+        self._opdater_panel()       # også ved tik og temaskift (vis → anvend_filter)
+
+    def ryd(self):
+        super().ryd()
+        self._opdater_panel()
 
     def _eksportknap(self):
         knap = lav_knap("Eksportér CSV…")
@@ -117,6 +147,8 @@ class _MdmListeSide(ListeSide):
         self.laast_label.setVisible(not admin)
         for widget in self._admin_widgets:
             widget.setEnabled(admin)
+        if self.panel is not None:
+            self.panel.setVisible(admin)
         if not admin:
             self.ryd()
 
@@ -135,8 +167,7 @@ class _MdmListeSide(ListeSide):
             self.vis(alle)
 
     def _paa_valgt(self, funktion):
-        enhed_id = self.valgt_id()
-        enhed = next((e for e in self._poster if e.id == enhed_id), None)
+        enhed = self._valgt_enhed()
         if enhed is None:
             QMessageBox.information(self, "Ingen valgt", "Vælg en telefon i listen først.")
             return
@@ -163,23 +194,21 @@ class _MdmListeSide(ListeSide):
                 "Filen kan åbnes i Excel. Opbevar den et sikkert sted.")
 
     def vis_kode(self, enhed) -> None:
-        if not enhed.nulstillingskode:
-            reserve = self.service.reservekode()
-            QMessageBox.information(
-                self, "Nulstillingskode",
-                f"{enhed.navn} er klargjort uden egen nulstillingskode.\n\n"
-                + (f"Brug reservekoden: {reserve}\n\nKræver, at telefonen har IN-BASE Klargøring "
-                   "version 2 (opdatér den via Bluetooth – se docs/MDM_OPSAETNING.md).\n"
-                   "Tast derefter *#*#46227#*#* i Telefon-appen."
-                   if reserve else "Der findes ingen reservekode på denne pc."))
-            return
-        QMessageBox.information(
-            self, "Nulstillingskode",
-            f"{enhed.navn}: {enhed.nulstillingskode}\n\n"
-            "Fabriksnulstil telefonen sådan:\n"
-            "1. Åbn Telefon-appen og tast *#*#46227#*#*\n"
-            "2. Indtast koden og vælg \"Fabriksnulstil telefonen\".\n\n"
-            "Del ikke koden med brugeren af telefonen.")
+        kode = enhed.nulstillingskode
+        note = "Del ikke koden med brugeren af telefonen."
+        if not kode:
+            kode = self.service.reservekode()
+            if not kode:
+                QMessageBox.information(
+                    self, "Nulstillingskode", f"{enhed.navn} er klargjort uden egen "
+                    "nulstillingskode, og der findes ingen reservekode på denne pc.")
+                return
+            note = (f"{enhed.navn} er klargjort uden egen nulstillingskode – dette er "
+                    "reservekoden. Kræver IN-BASE Klargøring version 2 på telefonen (opdatér den "
+                    "via Bluetooth – se docs/MDM_OPSAETNING.md). " + note)
+        KodeDialog(self, f"Nulstillingskode – {enhed.navn}", "Nulstillingskode", kode,
+                   (f"Åbn Telefon-appen, og tast {HEMMELIG_KODE}.",
+                    'Indtast koden, og vælg "Fabriksnulstil telefonen".'), note).exec()
 
     def vis_supportkode(self, enhed) -> None:
         kode = md.supportkode(enhed.nulstillingskode or self.service.reservekode())
@@ -188,14 +217,12 @@ class _MdmListeSide(ListeSide):
                                     f"{enhed.navn} har ingen nulstillingskode – og dermed ingen "
                                     "supportkode.")
             return
-        QMessageBox.information(
-            self, "Supportkode",
-            f"{enhed.navn}: {kode}\n\n"
-            "Koden må gives til brugeren ved fejlfinding. Den kan kun vise og skjule Chrome "
-            "(uden Google-konto) – ikke nulstille telefonen.\n\n"
-            "1. Åbn Telefon-appen og tast *#*#46227#*#*\n"
-            "2. Indtast supportkoden og vælg \"Vis Chrome\".\n"
-            "3. Når fejlen er løst: samme sted, vælg \"Skjul Chrome\".")
+        KodeDialog(self, f"Supportkode – {enhed.navn}", "Supportkode (Chrome)", kode,
+                   (f"Åbn Telefon-appen, og tast {HEMMELIG_KODE}.",
+                    'Indtast supportkoden, og vælg "Vis Chrome".',
+                    'Når fejlen er løst: samme sted, vælg "Skjul Chrome".'),
+                   "Koden må gives til brugeren ved fejlfinding. Den kan kun vise og skjule "
+                   "Chrome (uden Google-konto) – ikke nulstille telefonen.").exec()
 
     def vis_skaermlaaskode(self, enhed) -> None:
         kode = md.aendringskode(enhed.nulstillingskode or self.service.reservekode(),
@@ -204,18 +231,14 @@ class _MdmListeSide(ListeSide):
             QMessageBox.information(self, "Skærmlås",
                                     f"{enhed.navn} har ingen nulstillingskode – klargør den igen.")
             return
-        QMessageBox.information(
-            self, "Skærmlås",
-            f"{enhed.navn}: skærmlåskode {kode}\n\n"
-            "Telefonen kræver altid en skærmlås, men Android kan ikke forhindre, at "
-            "medarbejderen ændrer mønsteret. Ændringer uden kode registreres og vises øverst "
-            "i telefonens administrator-menu.\n\n"
-            "Sæt standardmønsteret igen (godkendt):\n"
-            "1. Åbn \"IN-BASE indstillinger\" (eller tast *#*#46227#*#*).\n"
-            "2. Indtast koden og vælg \"Skift skærmlås (godkendt)\".\n"
-            "3. Tegn standardmønsteret – advarslen nulstilles.\n\n"
-            "Er mønsteret glemt, og telefonen er låst: Handling → Lås skærmlåsen op… "
-            "Kræver IN-BASE Klargøring 6.0 eller nyere på telefonen (oplåsning: 8.0).")
+        KodeDialog(self, f"Skærmlås – {enhed.navn}", "Skærmlåskode", kode,
+                   (f'Åbn "IN-BASE indstillinger" (eller tast {HEMMELIG_KODE}).',
+                    'Indtast koden, og vælg "Skift skærmlås (godkendt)".',
+                    "Tegn standardmønsteret – advarslen nulstilles."),
+                   "Android kan ikke forhindre, at medarbejderen ændrer mønsteret. Ændringer uden "
+                   "kode registreres og vises øverst i telefonens administrator-menu. Er mønsteret "
+                   'glemt, og telefonen er låst: brug "Lås skærmlåsen op…" i panelet '
+                   "(kræver IN-BASE Klargøring 8.0 eller nyere).").exec()
 
 
 class MdmSide(_MdmListeSide):
@@ -259,27 +282,37 @@ class MdmSide(_MdmListeSide):
 
         ny = lav_knap("+ Ny telefon", "primary")
         ny.clicked.connect(self.ny)
-        klargoer = lav_knap("Klargør (QR-kode)…")
-        klargoer.clicked.connect(lambda: self._paa_valgt(self.klargoer))
         opdater = lav_knap("Opdater telefoner…")
         opdater.setToolTip("Udgiv en ny styrings-app til alle telefoner (de opdaterer selv), eller "
                            "opdater ældre telefoner fra denne pc – uden nulstilling.")
         opdater.clicked.connect(self.opdater_telefoner)
-        self._tilfoej_knapper(ny, klargoer, opdater, self._eksportknap())
-        self._tilfoej_menu((("Ret oplysninger…", self.rediger),
-                            ("Vis nulstillingskode…", self.vis_kode),
-                            ("Vis supportkode (Chrome)…", self.vis_supportkode),
-                            ("Vis skærmlåskode…", self.vis_skaermlaaskode),
-                            (None, None),
-                            ("Slå firma-mail til…", lambda e: self.skift_mail(e, True)),
-                            ("Slå firma-mail fra…", lambda e: self.skift_mail(e, False)),
-                            (None, None),
-                            ("Find telefon…", self.find_telefon),
-                            ("Lås skærmlåsen op…", self.laas_op),
-                            ("Installér FL-UPDATE…", self.installer_fl_update),
-                            (None, None),
-                            ("Markér som udgået", self.udgaaet), (None, None),
-                            ("Fjern fra listen (til Arkiv)…", self.arkiver)))
+        self._tilfoej_knapper(ny, opdater, self._eksportknap())
+
+        def klargjort(e):
+            return e.status == md.KLARGJORT
+
+        self._lav_panel(
+            (("Nulstillingskode", self.vis_kode), ("Supportkode (Chrome)", self.vis_supportkode),
+             ("Skærmlåskode", self.vis_skaermlaaskode)),
+            (("Telefon", (
+                Handling("Klargør (QR-kode)…", self.klargoer, "primary",
+                         lambda e: e.status == md.AFVENTER),
+                Handling("Klargør igen (QR-kode)…", self.klargoer,
+                         synlig=lambda e: e.status != md.AFVENTER),
+                Handling("Ret oplysninger…", self.rediger),
+                Handling("Slå firma-mail til…", lambda e: self.skift_mail(e, True),
+                         synlig=lambda e: not e.mail),
+                Handling("Slå firma-mail fra…", lambda e: self.skift_mail(e, False),
+                         synlig=lambda e: e.mail))),
+             ("Fjernhandlinger", (
+                 Handling("Find telefon…", self.find_telefon, synlig=klargjort),
+                 Handling("Lås skærmlåsen op…", self.laas_op, synlig=klargjort),
+                 Handling("Installér FL-UPDATE…", self.installer_fl_update, synlig=klargjort))),
+             ("Tag ud af drift", (
+                 Handling("Markér som udgået", self.udgaaet,
+                          synlig=lambda e: e.status != md.UDGAAET),
+                 Handling("Fjern fra listen (til Arkiv)…", self.arkiver, "danger")))),
+            self._opmaerksomhed)
         self.anvend_rolle(False)
 
     def dobbeltklik(self, enhed) -> None:
@@ -314,6 +347,23 @@ class MdmSide(_MdmListeSide):
         if self._poster:
             self.vis(self._poster)
 
+    def _opmaerksomhed(self, e) -> list:
+        """Panelets linjer øverst: [(tekst, "advarsel" eller "info")]."""
+        nu = datetime.now()
+        linjer = []
+        if md.ikke_set(e, nu):
+            linjer.append((f"Ikke set i {md.IKKE_SET_TIMER} timer" if e.senest_set
+                           else "Har ikke tjekket ind endnu", "advarsel"))
+        if md.foraeldet_app(e, self._nyeste):
+            linjer.append(("Ældre styrings-app – brug Opdater telefoner…", "advarsel"))
+        if e.find_anmodet:
+            linjer.append(("Venter på position (Find telefon)", "info"))
+        if e.laas_op_anmodet:
+            linjer.append(("Venter på oplåsning af skærmlåsen", "info"))
+        if e.pakke_anmodet:
+            linjer.append(("Venter på installation af FL-UPDATE", "info"))
+        return linjer
+
     ### ----- markeringer i tællelinjen --------------------------------------
 
     def _vis_overblik(self) -> None:
@@ -322,7 +372,7 @@ class MdmSide(_MdmListeSide):
                 (IKKE_SET, o.ikke_set, f"ikke set i {md.IKKE_SET_TIMER} t"),
                 (FORAELDET, o.foraeldet, "med ældre styrings-app")):
             knap = self.markeringer[noegle]
-            knap.setText(f"● {antal} {tekst}")
+            knap.setText(f"{antal} {tekst}" + ("  ✕" if self._valgt == noegle else ""))
             knap.setVisible(antal > 0 or self._valgt == noegle)
             knap.setChecked(self._valgt == noegle)
 
@@ -365,15 +415,15 @@ class MdmSide(_MdmListeSide):
                                     f"{enhed.navn} har ingen nulstillingskode – klargør den igen.")
             return
         handling = "slå firma-mail til" if til else "slå firma-mail fra"
-        if self._bekraeft(
-                "Firma-mail",
-                f"{enhed.navn}: ændringskode {kode}\n\n"
-                "1. Åbn \"IN-BASE indstillinger\" på telefonen (eller tast *#*#46227#*#*).\n"
-                "2. Indtast koden og vælg \"Brug ændringskode\".\n"
-                "3. Telefonen bekræfter ændringen.\n\n"
+        if KodeDialog(
+                self, f"Firma-mail – {enhed.navn}", f"Ændringskode: {handling}", kode,
+                (f'Åbn "IN-BASE indstillinger" på telefonen (eller tast {HEMMELIG_KODE}).',
+                 'Indtast koden, og vælg "Brug ændringskode".',
+                 "Telefonen bekræfter ændringen."),
                 f"Koden må gives til brugeren – den kan kun {handling}. Kræver IN-BASE "
-                "Klargøring 4.0 eller nyere på telefonen.\n\n"
-                f"Gem i {APP_NAVN}, at {enhed.navn} {'har' if til else 'ikke har'} firma-mail?"):
+                f"Klargøring 4.0 eller nyere på telefonen. Gem bagefter i {APP_NAVN}, så "
+                "listen passer.",
+                f"Gem: {'har' if til else 'ingen'} firma-mail").exec():
             if udfoer(self, self.service.saet_mail, enhed, til) is not FEJL:
                 self.opdater()
 
@@ -458,11 +508,10 @@ class MdmArkivSide(_MdmListeSide):
             [Kolonne("Arkiveret", 130, lambda e: vis_tid(e.arkiveret),
                      sortering=lambda e: e.arkiveret)], parent=parent)
         self._tilfoej_knapper(self._eksportknap())
-        self._tilfoej_menu((("Vis nulstillingskode…", self.vis_kode),
-                            ("Vis supportkode (Chrome)…", self.vis_supportkode),
-                            (None, None),
-                            ("Gendan til Telefoner", self.gendan), (None, None),
-                            ("Slet permanent…", self.slet)))
+        self._lav_panel(
+            (("Nulstillingskode", self.vis_kode), ("Supportkode (Chrome)", self.vis_supportkode)),
+            (("Arkiv", (Handling("Gendan til Telefoner", self.gendan, "primary"),
+                        Handling("Slet permanent…", self.slet, "danger"))),))
         self.anvend_rolle(False)
 
     def hent(self):

@@ -1,5 +1,5 @@
-"""Dialoger til Telefoner (MDM): oplysninger om en telefon, klargøring med QR-kode, Find telefon
-og Lås skærmlåsen op.
+"""Dialoger til Telefoner (MDM): oplysninger om en telefon, klargøring med QR-kode, Find telefon,
+Lås skærmlåsen op og visning af en kode (KodeDialog).
 
 Regler ligger i MdmService – dialogerne viser og indsamler. Klargøringsdialogen
 starter den midlertidige server (app/infrastructure/mdm/lokal_server.py), mens
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -487,7 +488,8 @@ class OpdateringDialog(QDialog):
 
     Automatisk (styrings-app 8.0+): "Udgiv til alle telefoner" lægger appen i Supabase
     (migrering 026), og telefonerne henter og installerer den selv ved deres næste tjek – uden
-    kode og uden pc i nærheden.
+    kode og uden pc i nærheden. "Udgiv til udvalgte telefoner…" (pilot, migrering 030) giver først
+    kun de valgte telefoner den nye version, så den kan afprøves, før den går ud til alle.
 
     Manuelt (ældre telefoner, én gang): serverer styrings-appen fra denne pc, så klargjorte
     telefoner (v4+) kan hente den nye version fra administrator-menuen på samme Wi-Fi. Serveren
@@ -517,6 +519,24 @@ class OpdateringDialog(QDialog):
             "installerer den selv – uden kode. Android installerer kun en app, der er signeret "
             "med jeres nøgle. Kolonnen App på Telefoner viser, hvilke der er opdateret."))
         udgiv_raekke.addStretch()
+
+        self._udgivet: dict = {}
+        self._pilot: dict = {}
+        self.pilot_status = QLabel("")
+        self.pilot_status.setWordWrap(True)
+        self.pilot_knap = lav_knap("Udgiv til udvalgte telefoner…")
+        self.pilot_knap.clicked.connect(self._udgiv_pilot)
+        self.stop_pilot_knap = lav_knap("Stop pilot")
+        self.stop_pilot_knap.clicked.connect(self._stop_pilot)
+        pilot_raekke = QHBoxLayout()
+        pilot_raekke.addWidget(self.pilot_knap)
+        pilot_raekke.addWidget(self.stop_pilot_knap)
+        pilot_raekke.addWidget(lav_info(
+            "Pilot: kun de valgte telefoner får den nye version – på samme måde som ved Udgiv til "
+            "alle. De andre telefoner mærker intet. Når versionen virker, udgives den til alle, og "
+            "piloten stopper af sig selv. Stop pilot fjerner den med det samme (telefoner, der "
+            "allerede har installeret den, beholder den)."))
+        pilot_raekke.addStretch()
 
         # Ingen telefon melder tilbage her – engangskoden bruges ikke, men skal være hemmelig.
         self.server = KlargoeringsServer(apk, secrets.token_urlsafe(12), lambda _r: None,
@@ -561,6 +581,9 @@ class OpdateringDialog(QDialog):
         layout.addWidget(auto_titel)
         layout.addWidget(self.auto_status)
         layout.addLayout(udgiv_raekke)
+        layout.addSpacing(6)
+        layout.addWidget(self.pilot_status)
+        layout.addLayout(pilot_raekke)
         layout.addSpacing(16)
         layout.addWidget(manuel_titel)
         layout.addWidget(trin)
@@ -574,13 +597,25 @@ class OpdateringDialog(QDialog):
         except (DataFejl, ValideringsFejl) as fejl:      # fx migrering 026 ikke kørt
             self.auto_status.setText(f"Automatisk opdatering er ikke tilgængelig: {fejl}")
             self.udgiv.setEnabled(False)
+        try:
+            self._pilot = self.service.pilot_info()
+            self._vis_pilot()
+        except (DataFejl, ValideringsFejl) as fejl:      # fx migrering 030 ikke kørt
+            self.pilot_status.setText(f"Pilot er ikke tilgængelig: {fejl}")
+            self.pilot_knap.setEnabled(False)
+            self.stop_pilot_knap.hide()
+
+    @staticmethod
+    def _har(version: str, enheder) -> int:
+        return sum(1 for e in enheder if e.app_version == version)
 
     def _vis_auto(self, udgivet: dict) -> None:
+        self._udgivet = udgivet
         pc = self.service.app_paa_pc()
         linjer = [f"På denne pc: {pc['version']}." if pc else
                   "Versionen af styrings-appen på denne pc kendes ikke – byg den igen."]
         if udgivet:
-            opdateret = sum(1 for e in self.enheder if e.app_version == udgivet["version"])
+            opdateret = self._har(udgivet["version"], self.enheder)
             linjer.append(f"Udgivet til telefonerne: {udgivet['version']} "
                           f"({vis_tid(udgivet['udgivet'])}, {udgivet['udgivet_af']}). "
                           f"{opdateret} af {len(self.enheder)} telefoner har den.")
@@ -598,11 +633,68 @@ class OpdateringDialog(QDialog):
                 self, "Udgiv til alle telefoner",
                 f"Udgive styrings-app {pc.get('version', '')} til alle telefoner?\n\n"
                 "Telefonerne installerer den selv ved deres næste tjek. Afprøv den først på en "
-                "testtelefon (manuelt herunder).") != QMessageBox.StandardButton.Yes:
+                "testtelefon (Udgiv til udvalgte telefoner).") != QMessageBox.StandardButton.Yes:
             return
         udgivet = udfoer(self, self.service.udgiv_app)
         if udgivet is not FEJL:
             self._vis_auto(udgivet)
+            if self._pilot.get("version_kode", 0) <= udgivet.get("version_kode", 0):
+                self._pilot = {}                         # databasen har fjernet piloten
+            self._vis_pilot()
+
+    def _vis_pilot(self) -> None:
+        pc = self.service.app_paa_pc()
+        pilot = self._pilot
+        if pilot:
+            valgte = [e for e in self.enheder if e.id in pilot["enheder"]]
+            navne = ", ".join(e.navn for e in valgte) or "ingen kendte telefoner"
+            self.pilot_status.setText(
+                f"Pilot: {pilot['version']} til {navne} ({vis_tid(pilot['udgivet'])}, "
+                f"{pilot['udgivet_af']}). {self._har(pilot['version'], valgte)} af {len(valgte)} "
+                "har den.")
+        else:
+            self.pilot_status.setText("Ingen pilot. Afprøv en ny version på en eller flere "
+                                      "telefoner, før den udgives til alle.")
+        nyere = bool(pc) and pc["version_kode"] > self._udgivet.get("version_kode", 0)
+        self.pilot_knap.setEnabled(nyere)
+        self.pilot_knap.setText(f"Udgiv {pc['version']} til udvalgte telefoner…" if nyere
+                                else "Udgiv til udvalgte telefoner…")
+        self.stop_pilot_knap.setVisible(bool(pilot))
+
+    def _udgiv_pilot(self) -> None:
+        klargjorte = [e for e in self.enheder if e.status == md.KLARGJORT]
+        if not klargjorte:
+            QMessageBox.information(self, "Udgiv til udvalgte telefoner",
+                                    "Der er ingen klargjorte telefoner.")
+            return
+        valg = VaelgTelefonerDialog(self, klargjorte, self._pilot.get("enheder", ()))
+        if not valg.exec():
+            return
+        pc = self.service.app_paa_pc()
+        navne = ", ".join(e.navn for e in klargjorte if e.id in valg.valgte)
+        tekst = (f"Udgive styrings-app {pc.get('version', '')} til {navne}?\n\n"
+                 "Telefonerne installerer den selv ved deres næste tjek. De andre telefoner "
+                 "mærker intet.")
+        if self._pilot:
+            tekst += f"\n\nDen nuværende pilot ({self._pilot['version']}) erstattes."
+        if QMessageBox.question(self, "Udgiv til udvalgte telefoner",
+                                tekst) != QMessageBox.StandardButton.Yes:
+            return
+        pilot = udfoer(self, self.service.udgiv_pilot, valg.valgte)
+        if pilot is not FEJL:
+            self._pilot = pilot
+            self._vis_pilot()
+
+    def _stop_pilot(self) -> None:
+        if QMessageBox.question(
+                self, "Stop pilot",
+                f"Stoppe piloten med {self._pilot.get('version', '')}?\n\nTelefoner, der ikke har "
+                "hentet den endnu, får den ikke. Telefoner, der allerede har installeret den, "
+                "beholder den.") != QMessageBox.StandardButton.Yes:
+            return
+        if udfoer(self, self.service.stop_pilot) is not FEJL:
+            self._pilot = {}
+            self._vis_pilot()
 
     def _telefon_hentede(self, sti: str):
         if sti == "/inbase-klargoering.apk":
@@ -614,6 +706,39 @@ class OpdateringDialog(QDialog):
             self.server.stop()
             self.server = None
         super().done(resultat)
+
+
+class VaelgTelefonerDialog(QDialog):
+    """Vælg telefoner til en pilot. Efter exec(): self.valgte (telefonernes id'er)."""
+
+    def __init__(self, parent, enheder, valgte=()):
+        super().__init__(parent)
+        self.setWindowTitle("Vælg telefoner til piloten")
+        self.setMinimumWidth(360)
+        self.valgte: list[str] = []
+        self._felter = []
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.addWidget(QLabel("Hvilke telefoner skal have den nye version først?"))
+        for e in sorted(enheder, key=lambda e: e.navn):
+            felt = QCheckBox(f"{e.navn}   (app {e.app_version or 'ukendt'})")
+            felt.setChecked(e.id in valgte)
+            felt.toggled.connect(self._opdater)
+            self._felter.append((felt, e.id))
+            layout.addWidget(felt)
+        self.knapper = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                        | QDialogButtonBox.StandardButton.Cancel)
+        self.knapper.button(QDialogButtonBox.StandardButton.Ok).setText("Udgiv til de valgte…")
+        self.knapper.button(QDialogButtonBox.StandardButton.Cancel).setText("Annullér")
+        self.knapper.accepted.connect(self.accept)
+        self.knapper.rejected.connect(self.reject)
+        layout.addSpacing(8)
+        layout.addWidget(self.knapper)
+        self._opdater()
+
+    def _opdater(self) -> None:
+        self.valgte = [enhed_id for felt, enhed_id in self._felter if felt.isChecked()]
+        self.knapper.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.valgte))
 
 
 class _AnmodningDialog(QDialog):
@@ -818,3 +943,81 @@ class PakkeDialog(_AnmodningDialog):
                               f"{svar.get('fejl', 'ukendt fejl')}")
         self._vis_linjer(linjer)
 
+
+
+def _grupper(kode: str) -> str:
+    """"12345678" -> "1234 5678", "123456" -> "123 456" (lettere at læse højt og taste)."""
+    if not kode.isdigit() or len(kode) < 6:
+        return kode
+    halv = len(kode) // 2
+    return f"{kode[:halv]} {kode[halv:]}"
+
+
+class KodeDialog(QDialog):
+    """Viser én kode stort og tydeligt: Kopiér-knap, trinene som nummereret liste og en note.
+
+    bekraeft: tekst på en primær knap (fx "Gem i IN-STORE MDM") – exec() returnerer så True,
+    når den vælges. Uden bekraeft er der kun Luk."""
+
+    def __init__(self, parent, titel: str, overskrift: str, kode: str, trin=(), note: str = "",
+                 bekraeft: str = ""):
+        super().__init__(parent)
+        self.kode = kode
+        self.setWindowTitle(titel)
+        self.setMinimumWidth(460)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(26, 22, 26, 20)
+        layout.setSpacing(12)
+
+        etiket = QLabel(overskrift)
+        etiket.setObjectName("kodeEtiket")
+        layout.addWidget(etiket)
+        felt = QFrame()
+        felt.setObjectName("kodeFelt")
+        raekke = QHBoxLayout(felt)
+        raekke.setContentsMargins(18, 12, 12, 12)
+        self.kode_label = QLabel(_grupper(kode))
+        self.kode_label.setObjectName("kodeVaerdi")
+        self.kode_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.kopier = lav_knap("Kopiér")
+        self.kopier.clicked.connect(self._kopier)
+        raekke.addWidget(self.kode_label, 1)
+        raekke.addWidget(self.kopier, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(felt)
+
+        for nr, tekst in enumerate(trin, 1):
+            linje = QHBoxLayout()
+            linje.setSpacing(10)
+            tal = QLabel(str(nr))
+            tal.setObjectName("kodeTrinNr")
+            tal.setFixedSize(22, 22)
+            tal.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            trin_label = QLabel(tekst)
+            trin_label.setWordWrap(True)
+            trin_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            linje.addWidget(tal, 0, Qt.AlignmentFlag.AlignTop)
+            linje.addWidget(trin_label, 1)
+            layout.addLayout(linje)
+        if note:
+            note_label = QLabel(note)
+            note_label.setObjectName("hjaelpTekst")
+            note_label.setWordWrap(True)
+            layout.addSpacing(4)
+            layout.addWidget(note_label)
+
+        knapper = QDialogButtonBox()
+        if bekraeft:
+            ok = knapper.addButton(bekraeft, QDialogButtonBox.ButtonRole.AcceptRole)
+            ok.setProperty("variant", "primary")
+            knapper.addButton("Annuller", QDialogButtonBox.ButtonRole.RejectRole)
+        else:
+            knapper.addButton("Luk", QDialogButtonBox.ButtonRole.RejectRole)
+        knapper.accepted.connect(self.accept)
+        knapper.rejected.connect(self.reject)
+        layout.addSpacing(4)
+        layout.addWidget(knapper)
+
+    def _kopier(self) -> None:
+        QGuiApplication.clipboard().setText(self.kode)
+        self.kopier.setText("Kopieret ✓")
+        QTimer.singleShot(2000, lambda: self.kopier.setText("Kopiér"))

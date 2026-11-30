@@ -112,11 +112,12 @@ class FalskPraeferenceRepository:
 
 
 class FalskMdmRepository:
-    """MdmRepository i hukommelsen – som RPC'erne i migrering 007-026."""
+    """MdmRepository i hukommelsen – som RPC'erne i migrering 007-030."""
 
     def __init__(self):
         self.enheder: dict[str, dict] = {}
         self.app: dict = {}
+        self.pilot: dict = {}
         self.pakker: dict[str, dict] = {}
 
     def hent_alle(self) -> list[MdmEnhed]:
@@ -172,7 +173,26 @@ class FalskMdmRepository:
     def udgiv_app(self, version_code: int, version_name: str, apk: bytes) -> dict:
         self.app = {"version_kode": version_code, "version": version_name,
                     "stoerrelse": len(apk), "udgivet": nu(), "udgivet_af": session.brugernavn()}
+        if self.pilot.get("version_kode", 0) <= version_code:
+            self.pilot = {}
         return dict(self.app)
+
+    def pilot_info(self) -> dict:
+        return dict(self.pilot)
+
+    def udgiv_pilot(self, version_code: int, version_name: str, apk: bytes,
+                    enhed_ids: list[str]) -> dict:
+        if version_code <= self.app.get("version_kode", 0):
+            raise ValideringsFejl("Versionen er allerede udgivet til alle.")
+        if not enhed_ids:
+            raise ValideringsFejl("Vælg mindst én telefon.")
+        self.pilot = {"version_kode": version_code, "version": version_name,
+                      "stoerrelse": len(apk), "udgivet": nu(),
+                      "udgivet_af": session.brugernavn(), "enheder": list(enhed_ids)}
+        return dict(self.pilot)
+
+    def stop_pilot(self) -> None:
+        self.pilot = {}
 
 
 def byg_test_tjenester(lokal_mappe: Path) -> Tjenester:

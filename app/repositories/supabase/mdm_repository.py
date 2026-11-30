@@ -1,7 +1,7 @@
 """Telefoner (MDM) i Supabase (tabellen og RPC'erne fra migrering 007 og 008).
 
 Styrings-appen til automatisk opdatering udgives med RPC'en fra migrering 026 (ét kald, appen
-som base64). En app (fx FL-UPDATE) installeres på én telefon ad gangen (migrering 029).
+som base64) – til alle eller først til udvalgte telefoner (pilot, migrering 030). En app (fx FL-UPDATE) installeres på én telefon ad gangen (migrering 029).
 
 Læsning direkte fra tabellen (RLS: kun administratorer). Oprettelse og
 ændringer går gennem RPC'erne – flere ændringer kan sendes i ét kald. Sletning direkte.
@@ -58,6 +58,24 @@ class SupabaseMdmRepository:
         with kald("hente den udgivne styrings-app"):
             svar = self.klient.rpc("inbase_mdm_app_info", {}).execute()
         return mapping.mdm_app_fra_rpc(svar.data)
+
+    def pilot_info(self) -> dict:
+        with kald("hente pilotudgivelsen"):
+            svar = self.klient.rpc("inbase_mdm_pilot_info", {}).execute()
+        return mapping.mdm_pilot_fra_rpc(svar.data)
+
+    def udgiv_pilot(self, version_code: int, version_name: str, apk: bytes,
+                    enhed_ids: list[str]) -> dict:
+        with kald("udgive styrings-appen til de valgte telefoner"):
+            svar = self.klient.rpc("inbase_mdm_publish_pilot", {
+                "p_version_code": version_code, "p_version_name": version_name,
+                "p_apk": base64.b64encode(apk).decode("ascii"),
+                "p_device_ids": list(enhed_ids)}).execute()
+        return mapping.mdm_pilot_fra_rpc(svar.data)
+
+    def stop_pilot(self) -> None:
+        with kald("stoppe pilotudgivelsen"):
+            self.klient.rpc("inbase_mdm_stop_pilot", {}).execute()
 
     def pakker_info(self) -> list[dict]:
         with kald("hente de udgivne apps"):

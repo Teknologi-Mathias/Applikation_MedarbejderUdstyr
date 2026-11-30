@@ -16,6 +16,7 @@ Supabase er IN-BASE's fælles datakilde. Opsætning og drift:
 | `migrations/024`–`027` | Telefonernes anonyme tjek: Find telefon, Lås op, automatisk opdatering af styrings-appen, "senest set" hvert 10. minut. |
 | `migrations/028` | Oprydning: onboarding/offboarding, Ønsker & Udvikling, kalender og minut-tjekket fjernes (IN-BASE 2.0). |
 | `migrations/029` | Installér en app (fx FL-UPDATE) på én telefon ad gangen: `mdm_app_packages`, anmodning og svar på `mdm_devices` og "pakke" i telefonens tjek. |
+| `migrations/030` | Pilot: ny styrings-app kun til udvalgte telefoner (`mdm_app_pilot`); telefonens tjek og hentning tilbyder piloten, hvis den gælder. |
 | `../../repositories/supabase/` | ALLE kald til tabeller, RPC, Auth og Edge Functions. |
 | `../../repositories/supabase/mapping.py` | Den ENESTE oversættelse domæne ↔ kolonner (feltkort). |
 | `../../../supabase/functions/` | Edge Functions til brugeradministration (servernøgle kun dér). |

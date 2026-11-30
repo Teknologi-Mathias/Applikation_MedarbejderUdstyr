@@ -46,6 +46,7 @@ class ListeSide(QWidget):
     # Punktet er cellens nederste venstre hjørne (globalt), så drop down-menuen
     # åbner lige under cellen.
     celle_klik = Signal(str, str, object)
+    valg_aendret = Signal()                       # en anden (eller ingen) række er valgt
 
     def __init__(self, titel, undertitel, kolonner, knapper=(), handlinger=(),
                  filtre=(), sorter_efter=2, parent=None, soegning: Optional[Callable] = None,
@@ -123,12 +124,16 @@ class ListeSide(QWidget):
         self._besked_timer.timeout.connect(lambda: self.besked.setVisible(False))
         layout.addWidget(self.besked)
 
+        # Tabellen og evt. et sidepanel til højre (tilfoej_sidepanel), fx detaljer om den valgte.
+        self._indhold = QHBoxLayout()
+        self._indhold.setSpacing(16)
         kort = lav_kort(skygge=False)
         kort_layout = QVBoxLayout(kort)
         kort_layout.setContentsMargins(1, 1, 1, 1)
         self.tabel = self._opret_tabel(sorter_efter)
         kort_layout.addWidget(self.tabel)
-        layout.addWidget(kort, 1)
+        self._indhold.addWidget(kort, 1)
+        layout.addLayout(self._indhold, 1)
 
     def tilfoej_knap(self, knap):
         """Knap i værktøjslinjen ved søgefeltet."""
@@ -137,6 +142,10 @@ class ListeSide(QWidget):
     def tilfoej_handling(self, widget):
         """Widget (fx Handling-menuen) til højre i tællelinjen over tabellen."""
         self.taellelinje.addWidget(widget)
+
+    def tilfoej_sidepanel(self, widget):
+        """Panel til højre for tabellen (fx detaljer om den valgte post)."""
+        self._indhold.addWidget(widget)
 
     def tilfoej_markering(self, widget):
         """Widget til venstre i tællelinjen, efter antallet (fx "1 ikke set i 24 t")."""
@@ -172,6 +181,7 @@ class ListeSide(QWidget):
         header.setSortIndicator(min(sorter_efter, len(self.kolonner) - 1),
                                 Qt.SortOrder.AscendingOrder)
         tabel.cellClicked.connect(self._klik)
+        tabel.itemSelectionChanged.connect(self.valg_aendret.emit)
         return tabel
 
     def _klik(self, raekke, kolonne):

@@ -299,7 +299,8 @@ class SupabaseLokalTest(unittest.TestCase):
         anonym = klient(jwt("anon"))
         noegle = md.sporingsnoegle("01234567")
         apk = b"PK\x03\x04" + uuid.uuid4().bytes * 1000
-        version = int(time.time())              # den lokale database deler én udgivelse
+        # Den lokale database deler én udgivelse (også med pilottesten).
+        version = max(int(time.time()), admin.app_info().get("version_kode", 0)) + 1
         with self.assertRaises(DataFejl):       # kun med modulet Telefoner
             SupabaseMdmRepository(self.anne.klient).udgiv_app(version, "9.9", apk)
         with self.assertRaises(ValideringsFejl):       # ikke en APK
@@ -322,6 +323,47 @@ class SupabaseLokalTest(unittest.TestCase):
             "p_name": navn, "p_key": md.sporingsnoegle("99999999")}).execute().data, "forkert nøgle")
         admin.opdater([{"id": enhed.id, "arkiveret": nu()}])
         admin.slet(enhed.id)
+
+    def test_pilot_tilbydes_kun_de_valgte_telefoner(self):
+        enhed, anden = self.ny_telefon(), self.ny_telefon("87654321")
+        anonym = klient(jwt("anon"))
+        repo = self.admin.mdm
+        alle = repo.app_info().get("version_kode", 0)  # den lokale database deler én udgivelse
+        version = max(int(time.time()), alle) + 1
+        apk = b"PK\x03\x04" + uuid.uuid4().bytes * 100
+
+        def tjek(navn, kode):
+            return anonym.rpc("inbase_mdm_phone_checkin", {
+                "p_name": navn, "p_key": md.sporingsnoegle(kode)}).execute().data.get("app")
+
+        def hent(navn, kode):
+            return anonym.rpc("inbase_mdm_phone_app", {
+                "p_name": navn, "p_key": md.sporingsnoegle(kode)}).execute().data
+
+        with self.assertRaises(DataFejl):              # kun med modulet Telefoner
+            self.anne.mdm.udgiv_pilot(version, "9.9", apk, [enhed.id])
+        with self.assertRaises(ValideringsFejl):       # mindst én telefon
+            repo.udgiv_pilot(version, "9.9", apk, [])
+        if alle:
+            with self.assertRaises(ValideringsFejl):   # skal være nyere end den til alle
+                repo.udgiv_pilot(alle, "9.9", apk, [enhed.id])
+        pilot = repo.udgiv_pilot(version, "9.9", apk, [enhed.id])
+        self.assertEqual((pilot["version_kode"], pilot["enheder"]), (version, [enhed.id]))
+        self.assertEqual(tjek(enhed.navn, "01234567"),
+                         {"version_code": version, "sha256": hashlib.sha256(apk).hexdigest()})
+        self.assertEqual(base64.b64decode(hent(enhed.navn, "01234567")), apk)
+        andens = tjek(anden.navn, "87654321")
+        self.assertNotEqual((andens or {}).get("version_code"), version, "kun den valgte")
+        self.assertNotEqual(base64.b64decode(hent(anden.navn, "87654321") or ""), apk)
+
+        repo.stop_pilot()
+        self.assertEqual(repo.pilot_info(), {})
+        self.assertNotEqual((tjek(enhed.navn, "01234567") or {}).get("version_code"), version)
+
+        repo.udgiv_pilot(version, "9.9", apk, [enhed.id])
+        repo.udgiv_app(version, "9.9", apk)              # samme version til alle: piloten stopper
+        self.assertEqual(repo.pilot_info(), {})
+        self.assertEqual(tjek(anden.navn, "87654321")["version_code"], version)
 
     # ----- installér en app på én telefon, fx FL-UPDATE (migrering 029) -----
 

@@ -195,6 +195,14 @@ def mdm_app_fra_rpc(data) -> dict:
             "udgivet_af": data.get("published_by") or ""}
 
 
+def mdm_pilot_fra_rpc(data) -> dict:
+    """Pilotudgivelsen (migrering 030) -> som mdm_app_fra_rpc + "enheder" (telefonernes id'er)."""
+    info = mdm_app_fra_rpc(data)
+    if info:
+        info["enheder"] = [str(e) for e in data.get("devices") or []]
+    return info
+
+
 def mdm_pakker_fra_rpc(data) -> list[dict]:
     """Apps i Supabase (migrering 029) -> [{"pakke", "version_kode", "version", "sha256", …}]."""
     if not isinstance(data, list):

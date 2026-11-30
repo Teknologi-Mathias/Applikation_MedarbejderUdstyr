@@ -6,7 +6,7 @@ sig selv – alt herunder er bevidste, manuelle handlinger.
 
 | Del | Hvor |
 |---|---|
-| SQL-migreringer | `app/infrastructure/database/migrations/001`–`029` |
+| SQL-migreringer | `app/infrastructure/database/migrations/001`–`030` |
 | Backup + gendannelsestest | `scripts/backup_supabase.ps1` (afsnit 13) |
 | Edge Functions | `supabase/functions/admin-create-user`, `admin-manage-user` |
 | Klientkonfiguration | `%APPDATA%\IN-BASE\.env` på hver pc |
@@ -148,6 +148,9 @@ i denne rækkefølge, og tjek at hver giver "Success":
     (Telefoner → Handling → Installér FL-UPDATE…). Kun den telefon, der er bedt om det, får
     "pakke" i svaret på sit tjek; styrings-app 8.4 og ældre ignorerer den – kan køres med det
     samme. Kræver styrings-app 8.5 på telefonen for at virke.
+30. `030_mdm_app_pilot.sql` – pilot: en ny styrings-app udgives først kun til udvalgte telefoner
+    (Telefoner → Opdater telefoner → Udgiv til udvalgte telefoner…). Telefonernes tjek får blot
+    en anden version tilbudt – virker med styrings-app 8.0+ uden ændringer. Kør efter 029.
 
 Kør aldrig filerne igen på en database, hvor de allerede er anvendt (bortset
 fra 004, 015, 016, 017, 018 og 019). Fremtidige ændringer kommer som nye filer `030_...`,

@@ -175,6 +175,22 @@ class MdmServiceTest(TjenesteTest):
             self.assertEqual(self.s.app_paa_pc(), {})
         self.assertEqual(self.s.app_udgivet(), {}, "intet udgivet endnu")
 
+    def test_pilot_kun_til_valgte_telefoner_og_stopper_ved_udgivelse_til_alle(self):
+        apk = self.central / "inbase-klargoering.apk"
+        apk.write_bytes(b"PK\x03\x04pilot")
+        fil = self.central / "inbase-klargoering.json"
+        fil.write_text(json.dumps({"elements": [{"versionCode": 9, "versionName": "9.0"}]}),
+                       encoding="utf-8")
+        enhed = self.s.opret({"navn": "ISM589"})
+        with mock.patch("app.services.mdm_service.APK", apk), \
+                mock.patch("app.services.mdm_service.APP_VERSION", fil):
+            with self.assertRaisesRegex(ValideringsFejl, "mindst én"):
+                self.s.udgiv_pilot([])
+            pilot = self.s.udgiv_pilot([enhed.id])
+            self.assertEqual((pilot["version"], pilot["enheder"]), ("9.0", [enhed.id]))
+            self.s.udgiv_app()                           # samme version til alle
+        self.assertEqual(self.s.pilot_info(), {}, "piloten er overhalet")
+
     @unittest.skipUnless(Path("assets/mdm/inbase-klargoering.apk").is_file(), "APK ikke bygget")
     def test_klargoering_husker_indstillinger_og_registrerer_rapport(self):
         enhed = self.s.opret({"navn": "ISM589"})

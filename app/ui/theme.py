@@ -139,7 +139,7 @@ QPushButton[topnav="true"] {
     background: transparent; font-weight: 600; font-size: 14px;
     border-top: 3px solid transparent; border-bottom: 3px solid transparent;
 }
-QPushButton[topnav="true"]:hover { color: white; }
+QPushButton[topnav="true"]:hover { color: @ACCENT; }
 QPushButton[topnav="true"]:checked { color: white; border-bottom: 3px solid @ACCENT; }
 QToolButton#topIkon {
     background: transparent; border: none; border-radius: 6px; padding: 7px;
@@ -149,12 +149,13 @@ QToolButton#topIkon:checked { background: @SIDEBAR_HOVER; border-bottom: 2px sol
 
 /* ---------- Tællelinjen over en tabel (antal + det, der kræver handling) ---------- */
 #antalTekst { color: @MUTED; font-size: 12px; font-weight: 600; }
+/* Markering som en lille tonet "chip" (ingen prik); valgt = fyldt med rød ramme. */
 QPushButton[opmaerksom="true"] {
-    background: transparent; border: none; border-radius: 4px; padding: 3px 8px;
-    color: @DANGER_TEKST; font-size: 12px; font-weight: 600;
+    background: @DANGER_BG; border: 1px solid transparent; border-radius: 11px;
+    padding: 2px 10px; color: @DANGER_TEKST; font-size: 12px; font-weight: 600;
 }
-QPushButton[opmaerksom="true"]:hover { background: @DANGER_BG; }
-QPushButton[opmaerksom="true"]:checked { background: @DANGER_BG; border: 1px solid @DANGER_BORDER; }
+QPushButton[opmaerksom="true"]:hover { background: @DANGER_HOVER; }
+QPushButton[opmaerksom="true"]:checked { background: @DANGER_HOVER; border: 1px solid @DANGER_TEKST; }
 
 /* ---------- Sidehoveder og kort ---------- */
 #pageTitle { font-size: 22px; font-weight: 700; color: @TEXT; }
@@ -194,6 +195,32 @@ QProgressBar#fremdrift::chunk { background: @GROEN; border-radius: 3px; }
 #beta {
     background: @DANGER_BG; color: @DANGER_TEKST; border: 1px solid @DANGER_BORDER;
     border-radius: 6px; padding: 10px 12px; font-size: 12px; font-weight: 600;
+}
+
+/* ---------- Detaljepanelet (Telefoner/Arkiv) ---------- */
+QWidget#panelIndre { background: @SURFACE; }
+#panelTom { color: @MUTED; font-size: 13px; padding: 60px 12px; }
+#panelTitel { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
+#panelStatus { color: @MUTED; font-size: 13px; font-weight: 600; }
+#panelSektion {
+    color: @DIM; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+    padding-top: 14px; padding-bottom: 2px; border-bottom: 1px solid @BORDER;
+}
+#panelEtiket { color: @MUTED; font-size: 12px; }
+#panelVaerdi { font-size: 12px; font-weight: 600; }
+QPushButton[variant="panel"] { text-align: left; padding: 7px 12px; }
+QPushButton[variant="lille"] { padding: 4px 12px; font-size: 12px; }
+
+/* ---------- Kodevisning (KodeDialog) ---------- */
+#kodeEtiket { color: @MUTED; font-size: 12px; font-weight: 700; }
+QFrame#kodeFelt { background: @SURFACE_2; border: 1px solid @BORDER_STRONG; border-radius: 8px; }
+#kodeVaerdi {
+    font-family: "Cascadia Mono", "Consolas", monospace; font-size: 34px; font-weight: 700;
+    letter-spacing: 3px; color: @TEXT;
+}
+#kodeTrinNr {
+    background: @PRIMARY_SOFT; color: @PRIMARY_TEKST; border-radius: 11px;
+    font-size: 11px; font-weight: 800;
 }
 
 /* ---------- Faner: tydelige knapper med ramme og hover ---------- */

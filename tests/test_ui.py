@@ -73,6 +73,20 @@ class UiTest(TjenesteTest):
         ikke_set.click()                                       # klik igen: alle
         self.assertEqual(side.antal_label.text(), "2 telefoner")
 
+    def test_panel_viser_den_valgte_telefon(self):
+        side = self.vindue.telefoner
+        panel = side.panel
+        self.assertIsNone(panel.enhed)
+        self.assertFalse(panel.tom.isHidden(), "uden valg: hjælpeteksten")
+        side.tabel.selectRow(0)
+        self.assertEqual(panel.enhed.navn, "ISM589")
+        self.assertEqual(panel.titel.text(), "ISM589")
+        synlige = {h.tekst for knap, h in panel._handlinger if not knap.isHidden()}
+        self.assertIn("Klargør (QR-kode)…", synlige, "afventer: klargør er hovedhandlingen")
+        self.assertNotIn("Find telefon…", synlige, "kun klargjorte kan kaldes")
+        side.ryd()
+        self.assertIsNone(panel.enhed)
+
     def test_temaskift(self):
         lilla = FARVER["bg"]
         self.vindue.skift_tema("lys")
