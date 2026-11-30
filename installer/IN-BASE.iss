@@ -20,7 +20,7 @@
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /OPDATERING=1
 ;   (app/infrastructure/opdatering.py). /OPDATERING=1 starter IN-BASE igen bagefter.
 ;   AppMutex = MUTEX i app/ui/enkelt_instans.py.
-; - Navnet: programmet, genvejene og "Apps" i Windows hedder IN-STORE MDM (fra 2.2.1). Disse
+; - Navnet: programmet, genvejene og "Apps" i Windows hedder IN-STORE MDM. Disse
 ;   hedder BEVIDST stadig IN-BASE: installerens filnavn (IN-BASE-Setup-v*.exe – de installerede
 ;   versioner godkender kun det navn ved central opdatering), installationsmappen og
 ;   %APPDATA%/%LOCALAPPDATA%\IN-BASE (forbindelse og lokale data). Ved opgradering slettes den
@@ -83,7 +83,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Ved opgradering: fjern den forrige versions biblioteker, så gamle filer ikke
 ; blandes med nye. Kun inde i installationsmappen – aldrig brugerdata.
 Type: filesandordirs; Name: "{app}\_internal"
-; Fra før omdøbningen til IN-STORE MDM (2.2.1): den gamle exe og genvejene.
+; Fra før omdøbningen til IN-STORE MDM: den gamle exe og genvejene.
 Type: files; Name: "{app}\IN-BASE.exe"
 Type: files; Name: "{autoprograms}\IN-BASE.lnk"
 Type: files; Name: "{autodesktop}\IN-BASE.lnk"
