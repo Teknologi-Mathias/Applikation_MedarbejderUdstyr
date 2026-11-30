@@ -1,4 +1,4 @@
-﻿; IN-BASE – Windows-installer (Inno Setup 6 eller 7)
+﻿; IN-STORE MDM (tidl. IN-BASE) – Windows-installer (Inno Setup 6 eller 7)
 ;
 ; Bygges af scripts\build_windows.ps1, som sender versionen (fra app\__init__.py)
 ; og stierne med:
@@ -20,6 +20,11 @@
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /OPDATERING=1
 ;   (app/infrastructure/opdatering.py). /OPDATERING=1 starter IN-BASE igen bagefter.
 ;   AppMutex = MUTEX i app/ui/enkelt_instans.py.
+; - Navnet: programmet, genvejene og "Apps" i Windows hedder IN-STORE MDM (fra 2.2.1). Disse
+;   hedder BEVIDST stadig IN-BASE: installerens filnavn (IN-BASE-Setup-v*.exe – de installerede
+;   versioner godkender kun det navn ved central opdatering), installationsmappen og
+;   %APPDATA%/%LOCALAPPDATA%\IN-BASE (forbindelse og lokale data). Ved opgradering slettes den
+;   gamle IN-BASE.exe og IN-BASE-genvejene ([InstallDelete]).
 
 #ifndef AppVersion
   #error "AppVersion mangler. Byg med scripts\build_windows.ps1."
@@ -34,8 +39,8 @@
   #define OutputDir "..\release"
 #endif
 
-#define AppName "IN-BASE"
-#define AppExe "IN-BASE.exe"
+#define AppName "IN-STORE MDM"
+#define AppExe "IN-STORE MDM.exe"
 #define AppPublisher "MASAN"
 
 [Setup]
@@ -47,7 +52,8 @@ AppPublisher={#AppPublisher}
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription={#AppName} installer
-DefaultDirName={autopf}\{#AppName}
+; Mappen hedder stadig IN-BASE (en opgradering bruger altid den eksisterende mappe).
+DefaultDirName={autopf}\IN-BASE
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; Ingen administratorkrav: installeres i brugerens egen Programs-mappe.
@@ -77,6 +83,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Ved opgradering: fjern den forrige versions biblioteker, så gamle filer ikke
 ; blandes med nye. Kun inde i installationsmappen – aldrig brugerdata.
 Type: filesandordirs; Name: "{app}\_internal"
+; Fra før omdøbningen til IN-STORE MDM (2.2.1): den gamle exe og genvejene.
+Type: files; Name: "{app}\IN-BASE.exe"
+Type: files; Name: "{autoprograms}\IN-BASE.lnk"
+Type: files; Name: "{autodesktop}\IN-BASE.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

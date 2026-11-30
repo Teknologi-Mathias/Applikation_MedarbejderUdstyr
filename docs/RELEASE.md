@@ -13,7 +13,7 @@ Resultat: `release\IN-BASE-Setup-v<version>.exe` + `.sha256`.
 | | Hvad | Bruges til |
 |---|---|---|
 | **Udviklingsstart** | `python main.py` fra `.venv` | Daglig udvikling. Læser `.env` i projektmappen og `%APPDATA%\IN-BASE\.env`; logs i `Lokal\`. |
-| **PyInstaller-build** | `dist\IN-BASE\IN-BASE.exe` + `_internal\` | Mellemtrin: hele appen inkl. Python, Qt og Supabase-klienten i én mappe. Kan startes direkte til test. |
+| **PyInstaller-build** | `dist\IN-BASE\IN-STORE MDM.exe` + `_internal\` | Mellemtrin: hele appen inkl. Python, Qt og Supabase-klienten i én mappe. Kan startes direkte til test. |
 | **Installer** | `release\IN-BASE-Setup-v<version>.exe` | Det, brugerne får. Installerer mappen ovenfor, laver genveje og afinstallation. Kræver ikke Python. |
 
 Den installerede app læser KUN `%APPDATA%\IN-BASE\.env`. Den fil lægger

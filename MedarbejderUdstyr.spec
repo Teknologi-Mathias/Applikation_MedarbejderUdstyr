@@ -1,10 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Normal release: .\scripts\build_windows.ps1 (bygger med denne fil + installer).
 # Byg (mappe, anbefalet først):  pyinstaller --noconfirm MedarbejderUdstyr.spec
-#                                -> dist/IN-BASE/IN-BASE.exe
+#                                -> dist/IN-BASE/IN-STORE MDM.exe (navnet = APP_NAVN)
 # Byg (én .exe):                 set INBASE_ONEFILE=1 && pyinstaller --noconfirm MedarbejderUdstyr.spec
-#                                -> dist/IN-BASE.exe
-# Kontrol uden GUI/netværk:      dist\IN-BASE\IN-BASE.exe --selvtest  (exit-kode 0 = OK)
+#                                -> dist/IN-STORE MDM.exe
+# Kontrol uden GUI/netværk:      "dist\IN-BASE\IN-STORE MDM.exe" --selvtest  (exit-kode 0 = OK)
 #
 # Konfigurationen (%APPDATA%\IN-BASE\.env) indlejres ALDRIG – kun assets/ pakkes med.
 # Ikon (proceslinje, Jobliste, Stifinder): assets/IN-BASE.ico
@@ -91,7 +91,7 @@ exe = EXE(
     *([a.binaries, a.datas] if EN_FIL else []),
     [],
     exclude_binaries=not EN_FIL,
-    name='IN-BASE',
+    name=APP_NAVN,                     # "IN-STORE MDM.exe" (= AppExe i installer/IN-BASE.iss)
     icon='assets/IN-BASE.ico',
     version=versionsinfo,
     debug=False,

@@ -215,8 +215,9 @@ try {
     finally { Pop-Location }
 
     Trin 'Kontrollerer den byggede applikation'
-    $Exe = Join-Path $AppMappe 'IN-BASE.exe'
-    if (-not (Test-Path -LiteralPath $Exe)) { Stop-Build "IN-BASE.exe blev ikke oprettet: $Exe" }
+    $ExeNavn = 'IN-STORE MDM.exe'       # = APP_NAVN (spec) og AppExe (installer)
+    $Exe = Join-Path $AppMappe $ExeNavn
+    if (-not (Test-Path -LiteralPath $Exe)) { Stop-Build "$ExeNavn blev ikke oprettet: $Exe" }
     foreach ($kraevet in @('_internal\assets\IN-BASE.ico', '_internal\assets\IN-BASE-ikon.svg', '_internal\certifi\cacert.pem')) {
         if (-not (Test-Path -LiteralPath (Join-Path $AppMappe $kraevet))) { Stop-Build "Påkrævet fil mangler i builden: $kraevet" }
     }
@@ -227,7 +228,7 @@ try {
     }
     if ($forbudte) { Stop-Build ("Builden indeholder filer, der ikke må distribueres:`n" + ($forbudte.FullName -join "`n")) }
     $filVersion = (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
-    if ($filVersion -ne $Version) { Stop-Build "IN-BASE.exe har versionen '$filVersion', forventet '$Version'." }
+    if ($filVersion -ne $Version) { Stop-Build "$ExeNavn har versionen '$filVersion', forventet '$Version'." }
     # Selvtest uden GUI og netværk – med en midlertidig lokal mappe.
     $selvtestMappe = Join-Path $ArbejdsMappe 'selvtest'
     $tidligereLokal = $env:INBASE_LOKAL
@@ -237,9 +238,9 @@ try {
     }
     finally { $env:INBASE_LOKAL = $tidligereLokal }
     if ($proces.ExitCode -ne 0) {
-        Stop-Build "Selvtesten af IN-BASE.exe fejlede (exit $($proces.ExitCode)). Se $selvtestMappe\Logs\in-base.log"
+        Stop-Build "Selvtesten af $ExeNavn fejlede (exit $($proces.ExitCode)). Se $selvtestMappe\Logs\in-base.log"
     }
-    Ok "IN-BASE.exe version $filVersion, assets og certifikater til stede, ingen .env/persondata, selvtest OK"
+    Ok "$ExeNavn version $filVersion, assets og certifikater til stede, ingen .env/persondata, selvtest OK"
 
     Trin 'Bygger installeren med Inno Setup'
     New-Item -ItemType Directory -Force -Path $ReleaseMappe | Out-Null
